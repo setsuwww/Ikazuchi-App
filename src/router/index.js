@@ -23,6 +23,14 @@ const routes = [
     },
   },
   {
+    path: "/minify",
+    name: "minify",
+    component: () => import("../views/MinifyPage.vue"),
+    meta: {
+      title: "Minify",
+    },
+  },
+  {
     path: "/files",
     name: "files",
     component: () => import("../views/FilesPage.vue"),

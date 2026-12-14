@@ -7,12 +7,14 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .manage(commands::optimizer::BatchTaskState::default())
         .invoke_handler(tauri::generate_handler![
             commands::system::get_app_info,
             commands::files::read_local_text_file,
             commands::files::write_local_text_file,
             commands::optimizer::optimize_local_file,
-            commands::optimizer::optimize_local_files_command,
+            commands::optimizer::start_batch_optimization,
+            commands::optimizer::cancel_batch_optimization,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Ikazuchi");

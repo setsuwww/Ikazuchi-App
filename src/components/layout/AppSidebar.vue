@@ -1,5 +1,16 @@
+
 <script setup>
-import { Zap, LayoutDashboard, ScanSearch, FolderOpen, History, Settings2, ChevronLeft, Command } from "lucide-vue-next";
+import {
+  Zap,
+  LayoutDashboard,
+  ScanSearch,
+  Minimize2,
+  FolderOpen,
+  History,
+  Settings2,
+  ChevronLeft,
+  Command,
+} from "lucide-vue-next";
 
 import { RouterLink } from "vue-router";
 
@@ -18,6 +29,12 @@ const navigation = [
         label: "Optimizer",
         icon: ScanSearch,
         to: "/optimizer",
+      },
+      {
+        id: "minify",
+        label: "Minify",
+        icon: Minimize2,
+        to: "/minify",
       },
       {
         id: "files",
@@ -41,20 +58,21 @@ const navigation = [
 ];
 </script>
 
+
 <template>
   <aside class="flex h-screen w-[248px] shrink-0 flex-col border-r border-zinc-200 bg-white">
     <!-- Brand -->
-    <div class="flex h-16 items-center gap-3 border-b border-zinc-100 px-5">
-      <div class="flex size-8 items-center justify-center rounded-lg bg-violet-600 text-white">
-        <Zap :size="19" :stroke-width="2.5" />
+    <div class="flex h-16 items-center gap-3 border-b border-zinc-200 px-5">
+      <div class="flex size-10 items-center justify-center">
+        <img src="/icon.png" />
       </div>
 
       <div class="flex flex-col leading-none">
-        <span class="text-[15px] font-bold tracking-tight text-zinc-900">
-          Ikazuchi
+        <span class="text-[15px] tracking-tight font-semibold text-transparent bg-clip-text bg-linear-to-r from-violet-600 via-purple-500 to-violet-600">
+          Ikazuchi.
         </span>
 
-        <span class="mt-1 text-[10px] font-medium tracking-[0.14em] text-zinc-400">
+        <span class="mt-1 text-[10px] font-medium tracking-wide text-zinc-400">
           DESKTOP STUDIO
         </span>
       </div>

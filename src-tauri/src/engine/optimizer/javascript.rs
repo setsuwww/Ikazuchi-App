@@ -2,7 +2,7 @@ use std::path::Path;
 
 use oxc::{
     allocator::Allocator,
-    codegen::{Codegen, CodegenOptions},
+    codegen::{Codegen, CodegenOptions, CommentOptions},
     minifier::{Minifier, MinifierOptions},
     parser::Parser,
     span::SourceType,
@@ -10,7 +10,32 @@ use oxc::{
 
 use crate::engine::error::AppError;
 
+#[derive(Debug, Clone, Copy)]
+pub struct JavaScriptOptions {
+    pub compress: bool,
+    pub mangle: bool,
+    pub preserve_comments: bool,
+}
+
+impl Default for JavaScriptOptions {
+    fn default() -> Self {
+        Self {
+            compress: true,
+            mangle: true,
+            preserve_comments: true,
+        }
+    }
+}
+
 pub fn optimize(content: &str, extension: &str) -> Result<String, AppError> {
+    optimize_with_options(content, extension, JavaScriptOptions::default())
+}
+
+pub fn optimize_with_options(
+    content: &str,
+    extension: &str,
+    options: JavaScriptOptions,
+) -> Result<String, AppError> {
     let extension = extension.to_lowercase();
     let virtual_path = Path::new("source").with_extension(&extension);
 
@@ -41,12 +66,28 @@ pub fn optimize(content: &str, extension: &str) -> Result<String, AppError> {
 
     let mut program = parsed.program;
 
-    let minifier_result =
-        Minifier::new(MinifierOptions::default()).minify(&allocator, &mut program);
+    let mut minifier_options = MinifierOptions::default();
+
+    if !options.compress {
+        minifier_options.compress = None;
+    }
+
+    if !options.mangle {
+        minifier_options.mangle = None;
+    }
+
+    let minifier_result = Minifier::new(minifier_options).minify(&allocator, &mut program);
+
+    let comments = if options.preserve_comments {
+        CommentOptions::default()
+    } else {
+        CommentOptions::disabled()
+    };
 
     let generated = Codegen::new()
         .with_options(CodegenOptions {
             minify: true,
+            comments,
             ..CodegenOptions::default()
         })
         .with_scoping(minifier_result.scoping)
@@ -92,5 +133,41 @@ mod tests {
         let output = optimize(input, "ts").unwrap();
 
         assert!(output.contains("count"));
+    }
+
+    #[test]
+    fn disables_compression_and_mangling() {
+        let input = "function calculateValue() { return 1 + 2; }";
+
+        let output = optimize_with_options(
+            input,
+            "js",
+            JavaScriptOptions {
+                compress: false,
+                mangle: false,
+                preserve_comments: true,
+            },
+        )
+        .unwrap();
+
+        assert!(output.contains("calculateValue"));
+    }
+
+    #[test]
+    fn can_disable_comment_preservation() {
+        let input = "/* ordinary comment */ const value = 10;";
+
+        let output = optimize_with_options(
+            input,
+            "js",
+            JavaScriptOptions {
+                compress: true,
+                mangle: false,
+                preserve_comments: false,
+            },
+        )
+        .unwrap();
+
+        assert!(!output.contains("ordinary comment"));
     }
 }

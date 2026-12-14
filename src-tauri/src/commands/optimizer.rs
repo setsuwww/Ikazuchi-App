@@ -1,13 +1,78 @@
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State};
+
 use crate::engine::{
+    batch_optimizer::{
+        BatchFileResult, BatchOptimizationResult, optimize_local_files_with_progress,
+    },
     error::AppError,
     file_reader::read_text_file,
     optimizer::{optimize, result::OptimizationResult},
 };
 
-use crate::engine::batch_optimizer::{
-    optimize_local_files,
-    BatchOptimizationResult,
-};
+#[derive(Default)]
+pub struct BatchTaskState {
+    active: Mutex<HashMap<String, Arc<AtomicBool>>>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchProgressEvent {
+    batch_id: String,
+    total: usize,
+    completed: usize,
+    succeeded: usize,
+    failed: usize,
+    cancelled: usize,
+    source_path: String,
+    status: String,
+    output_path: Option<String>,
+    error: Option<String>,
+}
+
+fn create_progress_event(
+    batch_id: &str,
+    total: usize,
+    completed: usize,
+    result: &BatchFileResult,
+    previous_results: &[BatchFileResult],
+) -> BatchProgressEvent {
+    let succeeded = previous_results
+        .iter()
+        .filter(|item| item.status == "success")
+        .count();
+
+    let failed = previous_results
+        .iter()
+        .filter(|item| item.status == "failed")
+        .count();
+
+    let cancelled = previous_results
+        .iter()
+        .filter(|item| item.status == "cancelled")
+        .count();
+
+    BatchProgressEvent {
+        batch_id: batch_id.to_string(),
+        total,
+        completed,
+        succeeded,
+        failed,
+        cancelled,
+        source_path: result.source_path.clone(),
+        status: result.status.clone(),
+        output_path: result.output_path.clone(),
+        error: result.error.clone(),
+    }
+}
 
 #[tauri::command]
 pub async fn optimize_local_file(
@@ -18,7 +83,6 @@ pub async fn optimize_local_file(
 
     tauri::async_runtime::spawn_blocking(move || {
         let file = read_text_file(&path, max_size_mb)?;
-
         optimize(&file.content, &file.extension)
     })
     .await
@@ -31,21 +95,100 @@ pub async fn optimize_local_file(
 }
 
 #[tauri::command]
-pub async fn optimize_local_files_command(
+pub async fn start_batch_optimization(
+    app: AppHandle,
+    state: State<'_, BatchTaskState>,
+    batch_id: String,
     paths: Vec<String>,
     output_dir: String,
     max_size_mb: Option<u64>,
 ) -> Result<BatchOptimizationResult, AppError> {
+    if batch_id.trim().is_empty() {
+        return Err(AppError::new(
+            "INVALID_BATCH_ID",
+            "Batch ID cannot be empty.",
+        ));
+    }
+
+    let cancellation = Arc::new(AtomicBool::new(false));
+
+    {
+        let mut active = state
+            .active
+            .lock()
+            .map_err(|_| AppError::new("BATCH_STATE_FAILED", "Cannot access batch task state."))?;
+
+        if active.contains_key(&batch_id) {
+            return Err(AppError::new(
+                "BATCH_ALREADY_RUNNING",
+                "A batch with this ID is already running.",
+            ));
+        }
+
+        active.insert(batch_id.clone(), cancellation.clone());
+    }
+
+    let task_batch_id = batch_id.clone();
+    let task_app = app.clone();
     let max_size_mb = max_size_mb.unwrap_or(50);
 
-    tauri::async_runtime::spawn_blocking(move || {
-        optimize_local_files(&paths, &output_dir, max_size_mb)
+    let task_result = tauri::async_runtime::spawn_blocking(move || {
+        let mut progress_results: Vec<BatchFileResult> = Vec::new();
+
+        let result = optimize_local_files_with_progress(
+            &paths,
+            &output_dir,
+            max_size_mb,
+            &cancellation,
+            |completed, total, item| {
+                progress_results.push(item.clone());
+
+                let event = create_progress_event(
+                    &task_batch_id,
+                    total,
+                    completed,
+                    item,
+                    &progress_results,
+                );
+
+                let _ = task_app.emit("batch-optimization-progress", event);
+            },
+        );
+
+        result
     })
-    .await
-    .map_err(|error| {
+    .await;
+
+    if let Ok(mut active) = state.active.lock() {
+        active.remove(&batch_id);
+    }
+
+    task_result.map_err(|error| {
         AppError::new(
             "BACKGROUND_TASK_FAILED",
             format!("Batch optimization task failed: {error}"),
         )
     })?
+}
+
+#[tauri::command]
+pub fn cancel_batch_optimization(
+    state: State<'_, BatchTaskState>,
+    batch_id: String,
+) -> Result<(), AppError> {
+    let active = state
+        .active
+        .lock()
+        .map_err(|_| AppError::new("BATCH_STATE_FAILED", "Cannot access batch task state."))?;
+
+    let cancellation = active.get(&batch_id).ok_or_else(|| {
+        AppError::new(
+            "BATCH_NOT_FOUND",
+            "The requested batch is no longer running.",
+        )
+    })?;
+
+    cancellation.store(true, Ordering::Release);
+
+    Ok(())
 }
