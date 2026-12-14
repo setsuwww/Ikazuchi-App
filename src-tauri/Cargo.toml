@@ -29,7 +29,7 @@ tauri-plugin-fs = "2.8.0"
 
 minify-html = "0.18.1"
 lightningcss = "1.0.0-alpha.72"
-oxc = { version = "0.159.0", features = ["minifier", "codegen"] }
+oxc = { version = "0.159.0", features = ["minifier", "codegen", "ast_visit", "semantic"] }
 vue-sfc = "0.3.2"
 tree-sitter = "0.26.5"
 tree-sitter-astro-next = "0.1.1"

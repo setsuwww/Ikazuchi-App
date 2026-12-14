@@ -1,16 +1,5 @@
-
 <script setup>
-import {
-  Zap,
-  LayoutDashboard,
-  ScanSearch,
-  Minimize2,
-  FolderOpen,
-  History,
-  Settings2,
-  ChevronLeft,
-  Command,
-} from "lucide-vue-next";
+import { LayoutDashboard, ScanSearch, FolderOpen, History, Settings2, ChevronLeft, Command, Minimize2Icon } from "lucide-vue-next";
 
 import { RouterLink } from "vue-router";
 
@@ -26,15 +15,15 @@ const navigation = [
       },
       {
         id: "optimizer",
-        label: "Optimizer",
+        label: "Minify & Optimizer",
         icon: ScanSearch,
         to: "/optimizer",
       },
       {
-        id: "minify",
-        label: "Minify",
-        icon: Minimize2,
-        to: "/minify",
+        id: "simplify",
+        label: "Simplify",
+        icon: Minimize2Icon,
+        to: "/simplify",
       },
       {
         id: "files",

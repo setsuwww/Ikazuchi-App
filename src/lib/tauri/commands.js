@@ -1,9 +1,42 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export async function getAppInfo() {
-  return await invoke("get_app_info");
+export function getAppInfo() {
+  return invoke("get_app_info");
 }
 
-export async function optimizeLocalFile(path, maxSizeMb = 50) {
-  return await invoke("optimize_local_file", { path, maxSizeMb });
+export function optimizeLocalFile(path, maxSizeMb = 50) {
+  return invoke("optimize_local_file", { path, maxSizeMb });
+}
+
+export function scanLocalFolder(path) {
+  return invoke("scan_local_folder", { path });
+}
+
+export function startBatchOptimization({
+  batchId,
+  paths,
+  outputDir = null,
+  sourceRoot = null,
+  outputMode = "directory",
+  maxSizeMb = 50,
+}) {
+  return invoke("start_batch_optimization", {
+    batchId,
+    paths,
+    outputDir,
+    sourceRoot,
+    outputMode,
+    maxSizeMb,
+  });
+}
+
+export function cancelBatchOptimization(batchId) {
+  return invoke("cancel_batch_optimization", { batchId });
+}
+
+export function simplifyCode({ code, extension }) {
+  return invoke("simplify_code", {
+    code,
+    extension,
+  });
 }

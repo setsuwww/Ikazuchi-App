@@ -1,4 +1,3 @@
-
 <script setup>
 import { ref, reactive, onMounted } from "vue";
 import { getSettings, updateSettings, resetSettings } from "../lib/tauri/store.js";

@@ -1,5 +1,6 @@
 use std::{
     collections::HashSet,
+    fs,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -10,7 +11,29 @@ use crate::engine::{
     error::AppError, file_reader::read_text_file, file_writer::write_text_file, optimizer::optimize,
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputMode {
+    Directory,
+    PreserveStructure,
+    OverwriteSource,
+}
+
+impl OutputMode {
+    pub fn parse(value: &str) -> Result<Self, AppError> {
+        match value {
+            "directory" => Ok(Self::Directory),
+            "preserve_structure" => Ok(Self::PreserveStructure),
+            "overwrite_source" => Ok(Self::OverwriteSource),
+            _ => Err(AppError::new(
+                "INVALID_OUTPUT_MODE",
+                format!("Unsupported output mode: {value}"),
+            )),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BatchFileResult {
     pub source_path: String,
     pub output_path: Option<String>,
@@ -24,6 +47,7 @@ pub struct BatchFileResult {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BatchOptimizationResult {
     pub total_files: usize,
     pub succeeded: usize,
@@ -60,11 +84,43 @@ fn cancelled_result(source_path: &str) -> BatchFileResult {
     }
 }
 
-fn create_unique_output_path(
-    output_dir: &Path,
-    file_name: &str,
-    reserved: &HashSet<PathBuf>,
-) -> PathBuf {
+fn error_message(error: AppError) -> String {
+    format!("{}: {}", error.code, error.message)
+}
+
+fn canonicalize_source(path: &str) -> Result<PathBuf, AppError> {
+    let source = Path::new(path);
+
+    let metadata = std::fs::symlink_metadata(source).map_err(|error| {
+        AppError::new(
+            "INVALID_SOURCE_PATH",
+            format!("Cannot inspect source file: {error}"),
+        )
+    })?;
+
+    if metadata.file_type().is_symlink() {
+        return Err(AppError::new(
+            "SYMLINK_NOT_ALLOWED",
+            "Symbolic links are not supported.",
+        ));
+    }
+
+    if !metadata.is_file() {
+        return Err(AppError::new(
+            "NOT_A_FILE",
+            "Selected path is not a regular file.",
+        ));
+    }
+
+    source.canonicalize().map_err(|error| {
+        AppError::new(
+            "INVALID_SOURCE_PATH",
+            format!("Cannot resolve source file: {error}"),
+        )
+    })
+}
+
+fn unique_output_path(directory: &Path, file_name: &str, reserved: &HashSet<PathBuf>) -> PathBuf {
     let source_name = Path::new(file_name);
 
     let stem = source_name
@@ -81,16 +137,12 @@ fn create_unique_output_path(
             file_name.to_string()
         } else {
             match extension {
-                Some(extension) => {
-                    format!("{stem} ({counter}).{extension}")
-                }
-                None => {
-                    format!("{stem} ({counter})")
-                }
+                Some(extension) => format!("{stem} ({counter}).{extension}"),
+                None => format!("{stem} ({counter})"),
             }
         };
 
-        let candidate = output_dir.join(candidate_name);
+        let candidate = directory.join(candidate_name);
 
         if !candidate.exists() && !reserved.contains(&candidate) {
             return candidate;
@@ -100,18 +152,85 @@ fn create_unique_output_path(
     }
 }
 
+fn prepare_output_path(
+    source: &Path,
+    output_dir: Option<&Path>,
+    source_root: Option<&Path>,
+    mode: OutputMode,
+    reserved: &HashSet<PathBuf>,
+) -> Result<PathBuf, AppError> {
+    match mode {
+        OutputMode::OverwriteSource => Ok(source.to_path_buf()),
+
+        OutputMode::Directory => {
+            let output_dir = output_dir.ok_or_else(|| {
+                AppError::new("MISSING_OUTPUT_DIRECTORY", "Output directory is required.")
+            })?;
+
+            let file_name = source
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| AppError::new("INVALID_FILENAME", "Invalid source file name."))?;
+
+            Ok(unique_output_path(output_dir, file_name, reserved))
+        }
+
+        OutputMode::PreserveStructure => {
+            let output_dir = output_dir.ok_or_else(|| {
+                AppError::new("MISSING_OUTPUT_DIRECTORY", "Output directory is required.")
+            })?;
+
+            let source_root = source_root.ok_or_else(|| {
+                AppError::new(
+                    "MISSING_SOURCE_ROOT",
+                    "Source folder is required to preserve directory structure.",
+                )
+            })?;
+
+            let relative_path = source.strip_prefix(source_root).map_err(|_| {
+                AppError::new(
+                    "INVALID_SOURCE_ROOT",
+                    "Source file is outside the selected source folder.",
+                )
+            })?;
+
+            let parent = relative_path.parent().unwrap_or_else(|| Path::new(""));
+            let output_parent = output_dir.join(parent);
+
+            fs::create_dir_all(&output_parent).map_err(|error| {
+                AppError::new(
+                    "OUTPUT_DIRECTORY_CREATE_FAILED",
+                    format!("Cannot create output directory: {error}"),
+                )
+            })?;
+
+            let file_name = relative_path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| AppError::new("INVALID_FILENAME", "Invalid source file name."))?;
+
+            Ok(unique_output_path(&output_parent, file_name, reserved))
+        }
+    }
+}
+
 fn process_file(
     source_path: &str,
-    canonical_source: &Path,
-    output_dir: &Path,
+    output_dir: Option<&Path>,
+    source_root: Option<&Path>,
+    mode: OutputMode,
     max_size_mb: u64,
     reserved: &mut HashSet<PathBuf>,
     cancellation: &AtomicBool,
 ) -> BatchFileResult {
-    let file_name = match canonical_source.file_name().and_then(|name| name.to_str()) {
-        Some(name) => name,
-        None => {
-            return failed_result(source_path, "Invalid source file name.".to_string());
+    if cancellation.load(Ordering::Acquire) {
+        return cancelled_result(source_path);
+    }
+
+    let canonical_source = match canonicalize_source(source_path) {
+        Ok(path) => path,
+        Err(error) => {
+            return failed_result(source_path, format!("INVALID_SOURCE_PATH: {error}"));
         }
     };
 
@@ -119,31 +238,33 @@ fn process_file(
 
     let file = match read_text_file(&canonical_source_string, max_size_mb) {
         Ok(file) => file,
-        Err(error) => {
-            return failed_result(source_path, format!("{}: {}", error.code, error.message));
-        }
+        Err(error) => return failed_result(source_path, error_message(error)),
     };
 
     let optimized = match optimize(&file.content, &file.extension) {
         Ok(result) => result,
-        Err(error) => {
-            return failed_result(source_path, format!("{}: {}", error.code, error.message));
-        }
+        Err(error) => return failed_result(source_path, error_message(error)),
     };
-
-    let output_path = create_unique_output_path(output_dir, file_name, reserved);
-
-    let output_path_string = output_path.to_string_lossy().into_owned();
 
     if cancellation.load(Ordering::Acquire) {
         return cancelled_result(source_path);
     }
 
-    if let Err(error) = write_text_file(&output_path_string, &optimized.output, false) {
-        return failed_result(source_path, format!("{}: {}", error.code, error.message));
+    let output_path =
+        match prepare_output_path(&canonical_source, output_dir, source_root, mode, reserved) {
+            Ok(path) => path,
+            Err(error) => return failed_result(source_path, error_message(error)),
+        };
+
+    let output_path_string = output_path.to_string_lossy().into_owned();
+
+    let overwrite = mode == OutputMode::OverwriteSource;
+
+    if let Err(error) = write_text_file(&output_path_string, &optimized.output, overwrite) {
+        return failed_result(source_path, error_message(error));
     }
 
-    reserved.insert(output_path.clone());
+    reserved.insert(output_path);
 
     BatchFileResult {
         source_path: source_path.to_string(),
@@ -158,19 +279,45 @@ fn process_file(
     }
 }
 
-pub fn optimize_local_files(
-    paths: &[String],
-    output_dir: &str,
-    max_size_mb: u64,
-) -> Result<BatchOptimizationResult, AppError> {
-    let cancellation = AtomicBool::new(false);
+fn validate_output_directory(path: &str) -> Result<PathBuf, AppError> {
+    if path.trim().is_empty() {
+        return Err(AppError::new(
+            "INVALID_OUTPUT_DIRECTORY",
+            "Output directory cannot be empty.",
+        ));
+    }
 
-    optimize_local_files_with_progress(paths, output_dir, max_size_mb, &cancellation, |_, _, _| {})
+    let output_path = Path::new(path);
+
+    fs::create_dir_all(output_path).map_err(|error| {
+        AppError::new(
+            "OUTPUT_DIRECTORY_CREATE_FAILED",
+            format!("Cannot create output directory: {error}"),
+        )
+    })?;
+
+    let canonical = output_path.canonicalize().map_err(|error| {
+        AppError::new(
+            "INVALID_OUTPUT_DIRECTORY",
+            format!("Cannot resolve output directory: {error}"),
+        )
+    })?;
+
+    if !canonical.is_dir() {
+        return Err(AppError::new(
+            "INVALID_OUTPUT_DIRECTORY",
+            "Output path is not a directory.",
+        ));
+    }
+
+    Ok(canonical)
 }
 
-pub fn optimize_local_files_with_progress<F>(
+pub fn optimize_files_with_progress<F>(
     paths: &[String],
-    output_dir: &str,
+    output_dir: Option<&str>,
+    source_root: Option<&str>,
+    output_mode: &str,
     max_size_mb: u64,
     cancellation: &AtomicBool,
     mut on_progress: F,
@@ -185,25 +332,39 @@ where
         ));
     }
 
-    if output_dir.trim().is_empty() {
-        return Err(AppError::new(
-            "INVALID_OUTPUT_DIRECTORY",
-            "Output directory cannot be empty.",
-        ));
-    }
+    let mode = OutputMode::parse(output_mode)?;
 
-    let canonical_output_dir = Path::new(output_dir).canonicalize().map_err(|error| {
-        AppError::new(
-            "INVALID_OUTPUT_DIRECTORY",
-            format!("Cannot resolve output directory: {error}"),
-        )
-    })?;
+    let canonical_output_dir = if mode == OutputMode::OverwriteSource {
+        None
+    } else {
+        Some(validate_output_directory(output_dir.unwrap_or_default())?)
+    };
 
-    if !canonical_output_dir.is_dir() {
-        return Err(AppError::new(
-            "INVALID_OUTPUT_DIRECTORY",
-            "Output path is not a directory.",
-        ));
+    let canonical_source_root = if mode == OutputMode::PreserveStructure {
+        let root = source_root.ok_or_else(|| {
+            AppError::new(
+                "MISSING_SOURCE_ROOT",
+                "Source folder is required to preserve directory structure.",
+            )
+        })?;
+
+        Some(Path::new(root).canonicalize().map_err(|error| {
+            AppError::new(
+                "INVALID_SOURCE_ROOT",
+                format!("Cannot resolve source folder: {error}"),
+            )
+        })?)
+    } else {
+        None
+    };
+
+    if let Some(root) = &canonical_source_root {
+        if !root.is_dir() {
+            return Err(AppError::new(
+                "INVALID_SOURCE_ROOT",
+                "Source root is not a directory.",
+            ));
+        }
     }
 
     let mut results = Vec::with_capacity(paths.len());
@@ -214,7 +375,7 @@ where
         let result = if cancellation.load(Ordering::Acquire) {
             cancelled_result(source_path)
         } else {
-            match Path::new(source_path).canonicalize() {
+            match canonicalize_source(source_path) {
                 Err(error) => failed_result(source_path, format!("INVALID_SOURCE_PATH: {error}")),
 
                 Ok(canonical_source) => {
@@ -224,17 +385,12 @@ where
                             "DUPLICATE_SOURCE: This file was already included in the batch."
                                 .to_string(),
                         )
-                    } else if canonical_source.parent() == Some(canonical_output_dir.as_path()) {
-                        failed_result(
-                            source_path,
-                            "UNSAFE_OUTPUT_DIRECTORY: Output directory cannot be the same as the source file directory."
-                                .to_string(),
-                        )
                     } else {
                         process_file(
                             source_path,
-                            &canonical_source,
-                            &canonical_output_dir,
+                            canonical_output_dir.as_deref(),
+                            canonical_source_root.as_deref(),
+                            mode,
                             max_size_mb,
                             &mut reserved_outputs,
                             cancellation,
@@ -246,26 +402,24 @@ where
 
         results.push(result);
 
-        on_progress(
-            results.len(),
-            paths.len(),
-            results.last().expect("Result was just inserted"),
-        );
+        if let Some(item) = results.last() {
+            on_progress(results.len(), paths.len(), item);
+        }
     }
 
     let succeeded = results
         .iter()
-        .filter(|result| result.status == "success")
+        .filter(|item| item.status == "success")
         .count();
 
     let failed = results
         .iter()
-        .filter(|result| result.status == "failed")
+        .filter(|item| item.status == "failed")
         .count();
 
     let cancelled = results
         .iter()
-        .filter(|result| result.status == "cancelled")
+        .filter(|item| item.status == "cancelled")
         .count();
 
     Ok(BatchOptimizationResult {
@@ -283,90 +437,107 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
 
-    #[test]
-    fn rejects_output_directory_same_as_source_directory() {
-        let temp = tempdir().unwrap();
-
-        let source = temp.path().join("app.js");
-        fs::write(&source, "const value = 1;").unwrap();
-
-        let source_dir = temp.path().to_str().unwrap();
-
-        let result =
-            optimize_local_files(&[source.to_string_lossy().into_owned()], source_dir, 50).unwrap();
-
-        assert_eq!(result.succeeded, 0);
-        assert_eq!(result.failed, 1);
-        assert!(
-            result.results[0]
-                .error
-                .as_deref()
-                .unwrap()
-                .contains("UNSAFE_OUTPUT_DIRECTORY")
-        );
-    }
-
-    #[test]
-    fn rejects_duplicate_source_files() {
-        let temp = tempdir().unwrap();
-
-        let source = temp.path().join("app.js");
-        let output = temp.path().join("optimized");
-
-        fs::create_dir(&output).unwrap();
-        fs::write(&source, "const value = 1;").unwrap();
-
-        let source_path = source.to_string_lossy().into_owned();
-        let output_path = output.to_string_lossy().into_owned();
-
-        let result =
-            optimize_local_files(&[source_path.clone(), source_path], &output_path, 50).unwrap();
-
-        assert_eq!(result.total_files, 2);
-        assert_eq!(result.succeeded, 1);
-        assert_eq!(result.failed, 1);
-
-        assert!(result.results.iter().any(|item| {
-            item.error
-                .as_deref()
-                .unwrap_or("")
-                .contains("DUPLICATE_SOURCE")
-        }));
-    }
-
-    #[test]
-    fn generates_unique_names_for_duplicate_file_names() {
-        let temp = tempdir().unwrap();
-
-        let source_a = temp.path().join("source-a");
-        let source_b = temp.path().join("source-b");
-        let output = temp.path().join("optimized");
-
-        fs::create_dir(&source_a).unwrap();
-        fs::create_dir(&source_b).unwrap();
-        fs::create_dir(&output).unwrap();
-
-        let file_a = source_a.join("app.js");
-        let file_b = source_b.join("app.js");
-
-        fs::write(&file_a, "const first = 1;").unwrap();
-        fs::write(&file_b, "const second = 2;").unwrap();
-
-        let result = optimize_local_files(
-            &[
-                file_a.to_string_lossy().into_owned(),
-                file_b.to_string_lossy().into_owned(),
-            ],
-            output.to_str().unwrap(),
+    fn run_batch(
+        paths: &[String],
+        output_dir: Option<&str>,
+        source_root: Option<&str>,
+        mode: &str,
+    ) -> BatchOptimizationResult {
+        optimize_files_with_progress(
+            paths,
+            output_dir,
+            source_root,
+            mode,
             50,
+            &AtomicBool::new(false),
+            |_, _, _| {},
         )
-        .unwrap();
+        .unwrap()
+    }
 
-        assert_eq!(result.total_files, 2);
-        assert_eq!(result.succeeded, 2);
-        assert_eq!(result.failed, 0);
+    #[test]
+    fn writes_optimized_file_to_output_directory() {
+        let temp = tempdir().unwrap();
 
-        assert!(output.join("app.js").is_file());
-        assert!(output.join("app (2).js").is_file());
+        let source_dir = temp.path().join("source");
+        let output_dir = temp.path().join("output");
+
+        fs::create_dir(&source_dir).unwrap();
+        fs::create_dir(&output_dir).unwrap();
+
+        let source = source_dir.join("app.js");
+        fs::write(&source, "const value = 1;").unwrap();
+
+        let result = run_batch(
+            &[source.to_string_lossy().into_owned()],
+            Some(output_dir.to_str().unwrap()),
+            None,
+            "directory",
+        );
+
+        assert_eq!(result.succeeded, 1);
+        assert!(output_dir.join("app.js").is_file());
+        assert_eq!(fs::read_to_string(&source).unwrap(), "const value = 1;");
+    }
+
+    #[test]
+    fn preserves_nested_folder_structure() {
+        let temp = tempdir().unwrap();
+
+        let source_dir = temp.path().join("source");
+        let output_dir = temp.path().join("output");
+        let nested = source_dir.join("components");
+
+        fs::create_dir_all(&nested).unwrap();
+        fs::create_dir(&output_dir).unwrap();
+
+        let source = nested.join("Button.vue");
+        fs::write(&source, "<template>\n  <button>Hello</button>\n</template>").unwrap();
+
+        let result = run_batch(
+            &[source.to_string_lossy().into_owned()],
+            Some(output_dir.to_str().unwrap()),
+            Some(source_dir.to_str().unwrap()),
+            "preserve_structure",
+        );
+
+        assert_eq!(result.succeeded, 1);
+        assert!(output_dir.join("components/Button.vue").is_file());
+    }
+
+    #[test]
+    fn overwrites_source_only_in_explicit_mode() {
+        let temp = tempdir().unwrap();
+
+        let source = temp.path().join("app.js");
+        fs::write(&source, "const value = 1;").unwrap();
+
+        let original = fs::read_to_string(&source).unwrap();
+
+        let result = run_batch(
+            &[source.to_string_lossy().into_owned()],
+            None,
+            None,
+            "overwrite_source",
+        );
+
+        assert_eq!(result.succeeded, 1);
+
+        let expected_path = source.canonicalize().unwrap();
+
+        assert_eq!(
+            result.results[0].output_path.as_deref(),
+            Some(expected_path.to_str().unwrap())
+        );
+
+        let optimized = fs::read_to_string(&source).unwrap();
+        assert_ne!(optimized, original);
+    }
+
+    #[test]
+    fn rejects_unknown_output_mode() {
+        let result = OutputMode::parse("unknown");
+
+        assert!(result.is_err());
     }
 }

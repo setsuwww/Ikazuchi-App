@@ -15,6 +15,10 @@ const SUPPORTED_EXTENSIONS: &[&str] = &[
     "svelte",
 ];
 
+pub fn is_supported_extension(extension: &str) -> bool {
+    SUPPORTED_EXTENSIONS.contains(&extension.to_lowercase().as_str())
+}
+
 pub fn validate_file(path: &str, max_size_mb: u64) -> Result<ValidatedFile, AppError> {
     if path.trim().is_empty() {
         return Err(AppError::new("INVALID_PATH", "File path cannot be empty."));
@@ -30,20 +34,27 @@ pub fn validate_file(path: &str, max_size_mb: u64) -> Result<ValidatedFile, AppE
 
     let extension = file_path
         .extension()
-        .and_then(|ext| ext.to_str())
+        .and_then(|extension| extension.to_str())
         .ok_or_else(|| AppError::new("MISSING_EXTENSION", "File extension is missing."))?
         .to_lowercase();
 
-    if !SUPPORTED_EXTENSIONS.contains(&extension.as_str()) {
+    if !is_supported_extension(&extension) {
         return Err(AppError::new(
             "UNSUPPORTED_FORMAT",
             format!("Unsupported file format: .{extension}"),
         ));
     }
 
-    let metadata = std::fs::metadata(file_path).map_err(|error| {
+    let metadata = std::fs::symlink_metadata(file_path).map_err(|error| {
         AppError::new("FILE_ACCESS_FAILED", format!("Cannot access file: {error}"))
     })?;
+
+    if metadata.file_type().is_symlink() {
+        return Err(AppError::new(
+            "SYMLINK_NOT_ALLOWED",
+            "Symbolic links are not supported.",
+        ));
+    }
 
     if !metadata.is_file() {
         return Err(AppError::new(
@@ -61,8 +72,15 @@ pub fn validate_file(path: &str, max_size_mb: u64) -> Result<ValidatedFile, AppE
         ));
     }
 
+    let canonical_path = file_path.canonicalize().map_err(|error| {
+        AppError::new(
+            "FILE_ACCESS_FAILED",
+            format!("Cannot resolve file path: {error}"),
+        )
+    })?;
+
     Ok(ValidatedFile {
-        path: file_path.to_path_buf(),
+        path: canonical_path,
         file_name,
         extension,
         size: metadata.len(),

@@ -10,11 +10,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::engine::{
-    batch_optimizer::{
-        BatchFileResult, BatchOptimizationResult, optimize_local_files_with_progress,
-    },
+    batch_optimizer::{BatchFileResult, BatchOptimizationResult, optimize_files_with_progress},
     error::AppError,
     file_reader::read_text_file,
+    folder_scanner::scan_folder,
     optimizer::{optimize, result::OptimizationResult},
 };
 
@@ -95,12 +94,26 @@ pub async fn optimize_local_file(
 }
 
 #[tauri::command]
+pub async fn scan_local_folder(path: String) -> Result<Vec<String>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || scan_folder(&path))
+        .await
+        .map_err(|error| {
+            AppError::new(
+                "BACKGROUND_TASK_FAILED",
+                format!("Folder scanning failed: {error}"),
+            )
+        })?
+}
+
+#[tauri::command]
 pub async fn start_batch_optimization(
     app: AppHandle,
     state: State<'_, BatchTaskState>,
     batch_id: String,
     paths: Vec<String>,
-    output_dir: String,
+    output_dir: Option<String>,
+    source_root: Option<String>,
+    output_mode: Option<String>,
     max_size_mb: Option<u64>,
 ) -> Result<BatchOptimizationResult, AppError> {
     if batch_id.trim().is_empty() {
@@ -110,6 +123,7 @@ pub async fn start_batch_optimization(
         ));
     }
 
+    let output_mode = output_mode.unwrap_or_else(|| "directory".to_string());
     let cancellation = Arc::new(AtomicBool::new(false));
 
     {
@@ -135,9 +149,11 @@ pub async fn start_batch_optimization(
     let task_result = tauri::async_runtime::spawn_blocking(move || {
         let mut progress_results: Vec<BatchFileResult> = Vec::new();
 
-        let result = optimize_local_files_with_progress(
+        optimize_files_with_progress(
             &paths,
-            &output_dir,
+            output_dir.as_deref(),
+            source_root.as_deref(),
+            &output_mode,
             max_size_mb,
             &cancellation,
             |completed, total, item| {
@@ -153,9 +169,7 @@ pub async fn start_batch_optimization(
 
                 let _ = task_app.emit("batch-optimization-progress", event);
             },
-        );
-
-        result
+        )
     })
     .await;
 
