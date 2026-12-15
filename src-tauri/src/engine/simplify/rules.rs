@@ -185,6 +185,7 @@ impl<'s> SimplifyVisitor<'s> {
     }
 
     // Existing rule: simplify strict boolean comparisons.
+    // Phase 1: Simplify strict boolean comparisons.
     fn add_boolean_comparison(&mut self, statement: &IfStatement<'_>) {
         let Expression::BinaryExpression(binary) = &statement.test else {
             return;
@@ -265,20 +266,8 @@ impl<'s> SimplifyVisitor<'s> {
         Some(boolean.value)
     }
 
-    fn return_argument<'a, 'b>(statement: &'a Statement<'b>) -> Option<&'a Expression<'b>> {
-        let return_statement = match statement {
-            Statement::ReturnStatement(return_statement) => return_statement,
-            Statement::BlockStatement(block) if block.body.len() == 1 => match &block.body[0] {
-                Statement::ReturnStatement(return_statement) => return_statement,
-                _ => return None,
-            },
-            _ => return None,
-        };
-
-        return_statement.argument.as_ref()
-    }
-
     // Existing rule: simplify boolean return branches.
+    // Phase 1: Simplify boolean return branches.
     fn add_boolean_branch_simplification(&mut self, statement: &IfStatement<'_>) {
         let Some(alternate) = statement.alternate.as_ref() else {
             return;
@@ -320,58 +309,6 @@ impl<'s> SimplifyVisitor<'s> {
         );
     }
 
-    // Phase 1: simplify generic return branches.
-    // Boolean branches are handled by the existing specialized rule above.
-    fn add_generic_return_branch(&mut self, statement: &IfStatement<'_>) {
-        let Some(alternate) = statement.alternate.as_ref() else {
-            return;
-        };
-
-        let Some(consequent_value) = Self::return_argument(&statement.consequent) else {
-            return;
-        };
-
-        let Some(alternate_value) = Self::return_argument(alternate) else {
-            return;
-        };
-
-        // Keep the specialized boolean transformation.
-        if matches!(consequent_value, Expression::BooleanLiteral(_))
-            && matches!(alternate_value, Expression::BooleanLiteral(_))
-        {
-            return;
-        }
-
-        if self.has_comments(statement.span.start, statement.span.end) {
-            return;
-        }
-
-        let Some(condition) =
-            self.source_slice(statement.test.span().start, statement.test.span().end)
-        else {
-            return;
-        };
-
-        let Some(consequent) =
-            self.source_slice(consequent_value.span().start, consequent_value.span().end)
-        else {
-            return;
-        };
-
-        let Some(alternate) =
-            self.source_slice(alternate_value.span().start, alternate_value.span().end)
-        else {
-            return;
-        };
-
-        self.push_edit(
-            statement.span.start,
-            statement.span.end,
-            format!("return ({condition}) ? ({consequent}) : ({alternate});"),
-            "Converted return branches into a conditional expression",
-        );
-    }
-
     // Phase 2: simplify boolean conditional expressions.
     fn add_boolean_conditional(&mut self, expression: &oxc::ast::ast::ConditionalExpression<'_>) {
         let (consequent, alternate) = match (&expression.consequent, &expression.alternate) {
@@ -406,7 +343,6 @@ impl<'s> SimplifyVisitor<'s> {
     }
 
     // Phase 3: simplify empty blocks only in if branches.
-    // Function, loop, and standalone blocks are deliberately untouched.
     fn add_empty_if_blocks(&mut self, statement: &IfStatement<'_>) {
         if let Statement::BlockStatement(block) = &statement.consequent {
             if block.body.is_empty() && !self.has_comments(block.span.start, block.span.end) {
@@ -431,8 +367,69 @@ impl<'s> SimplifyVisitor<'s> {
         }
     }
 
-    // Phase 4: convert let to const using resolved semantic references.
-    // Conservative: only simple identifiers, all initialized, none mutated.
+    // Phase 3: Remove unnecessary blocks containing a single statement.
+    fn add_single_statement_if_blocks(&mut self, statement: &IfStatement<'_>) {
+        if let Statement::BlockStatement(block) = &statement.consequent {
+            self.simplify_single_statement_block(block, "Removed unnecessary block from if branch");
+        }
+
+        if let Some(Statement::BlockStatement(block)) = &statement.alternate {
+            self.simplify_single_statement_block(
+                block,
+                "Removed unnecessary block from else branch",
+            );
+        }
+    }
+
+    fn simplify_single_statement_block(
+        &mut self,
+        block: &oxc::ast::ast::BlockStatement<'_>,
+        description: &str,
+    ) {
+        if block.body.len() != 1 || self.has_comments(block.span.start, block.span.end) {
+            return;
+        }
+
+        let statement = &block.body[0];
+
+        if !matches!(
+            statement,
+            Statement::ExpressionStatement(_)
+                | Statement::ReturnStatement(_)
+                | Statement::ThrowStatement(_)
+        ) {
+            return;
+        }
+
+        // Preserve higher-priority transformations already collected
+        // for a parent or enclosing statement.
+        let start = block.span.start as usize;
+        let end = block.span.end as usize;
+
+        let overlaps_existing = self
+            .edits
+            .iter()
+            .any(|edit| start < edit.end && edit.start < end);
+
+        if overlaps_existing {
+            return;
+        }
+
+        let Some(replacement) =
+            self.source_slice(block.body[0].span().start, block.body[0].span().end)
+        else {
+            return;
+        };
+
+        self.push_edit(
+            block.span.start,
+            block.span.end,
+            replacement.to_string(),
+            description,
+        );
+    }
+
+    // Phase 4: Convert immutable let declarations to const.
     fn add_immutable_declaration(&mut self, declaration: &VariableDeclaration<'_>) {
         if self
             .immutable_declarations
@@ -488,12 +485,11 @@ impl<'a> VisitMut<'a> for SimplifyVisitor<'_> {
         self.add_double_negation(statement);
         self.add_boolean_comparison(statement);
         self.add_boolean_branch_simplification(statement);
-        self.add_generic_return_branch(statement);
         self.add_empty_if_blocks(statement);
+        self.add_single_statement_if_blocks(statement);
 
         self.visit_statement(&mut statement.consequent);
 
-        // Preserve the existing safety rule: do not simplify direct else-if branches.
         if let Some(alternate) = &mut statement.alternate {
             if !matches!(alternate, Statement::IfStatement(_)) {
                 self.visit_statement(alternate);
@@ -581,476 +577,5 @@ pub fn apply(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn run(input: &str) -> (String, Vec<String>) {
-        use oxc::{
-            allocator::Allocator, parser::Parser, semantic::SemanticBuilder, span::SourceType,
-        };
-        use std::path::Path;
-
-        let allocator = Allocator::default();
-        let source_type = SourceType::from_path(Path::new("source.js")).unwrap();
-
-        let parsed = Parser::new(&allocator, input, source_type).parse();
-
-        assert!(!parsed.fatal_error);
-        assert!(parsed.diagnostics.is_empty());
-
-        let mut program = parsed.program;
-
-        let semantic = SemanticBuilder::new().build(&program);
-
-        assert!(
-            semantic.diagnostics.is_empty(),
-            "Semantic analysis failed: {:?}",
-            semantic.diagnostics
-        );
-
-        let immutable_declarations =
-            collect_immutable_declarations(&program, semantic.semantic.scoping());
-
-        drop(semantic);
-
-        apply(input, &mut program, &immutable_declarations)
-    }
-
-    #[test]
-    fn removes_double_negation_from_if_condition() {
-        let input = "if (!!isActive) { activate(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "if (isActive) { activate(); }");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn preserves_double_negation_outside_if() {
-        let input = "const result = !!value;";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn merges_nested_if_statements() {
-        let input = "if (isLoggedIn) { if (isAdmin) { showDashboard(); } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(
-            output,
-            "if ((isLoggedIn) && (isAdmin)) { showDashboard(); }"
-        );
-
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn does_not_merge_outer_if_with_else() {
-        let input = "if (a) { if (b) { run(); } } else { fallback(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn does_not_merge_inner_if_with_else() {
-        let input = "if (a) { if (b) { run(); } else { fallback(); } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn does_not_merge_block_with_multiple_statements() {
-        let input = "if (a) { prepare(); if (b) { run(); } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn does_not_remove_comments() {
-        let input = "if (a) { /* important */ if (b) { run(); } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn handles_multiple_nested_ifs() {
-        let input = "
-            if (first) {
-                if (second) {
-                    runFirst();
-                }
-            }
-
-            if (third) {
-                if (fourth) {
-                    runSecond();
-                }
-            }
-        ";
-
-        let (output, transformations) = run(input);
-
-        assert!(output.contains("(first) && (second)"));
-        assert!(output.contains("(third) && (fourth)"));
-        assert_eq!(transformations.len(), 2);
-    }
-
-    #[test]
-    fn preserves_double_negation_inside_merged_candidate() {
-        let input = "if (!!a) { if (b) { run(); } }";
-
-        let (output, transformations) = run(input);
-
-        assert!(output.contains("!!a"));
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn simplifies_boolean_comparison_with_true() {
-        let input = "if (!isActive === true) { activate(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "if ((!isActive)) { activate(); }");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_boolean_comparison_with_false() {
-        let input = "if (!isActive === false) { activate(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "if (!(!isActive)) { activate(); }");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_boolean_inequality_with_true() {
-        let input = "if (!isActive !== true) { activate(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "if (!(!isActive)) { activate(); }");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_boolean_inequality_with_false() {
-        let input = "if (!isActive !== false) { activate(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "if ((!isActive)) { activate(); }");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_boolean_literal_on_left_side() {
-        let input = "if (true === !isActive) { activate(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "if ((!isActive)) { activate(); }");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn preserves_comparison_with_unknown_identifier() {
-        let input = "if (condition === true) { activate(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn preserves_comparison_with_function_call() {
-        let input = "if (getValue() === true) { activate(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn preserves_comparison_comments() {
-        let input = "if (!active /* important */ === true) { run(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn preserves_loose_boolean_comparison() {
-        let input = "if (!active == true) { run(); }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    // Boolean Branch Simplification
-
-    #[test]
-    fn simplifies_true_false_return_branches() {
-        let input =
-            "function check(active) { if (active) { return true; } else { return false; } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "function check(active) { return !!(active); }");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_false_true_return_branches() {
-        let input =
-            "function check(active) { if (active) { return false; } else { return true; } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "function check(active) { return !(active); }");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn preserves_condition_evaluation() {
-        let input = "function check() { if (getActive()) { return true; } else { return false; } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "function check() { return !!(getActive()); }");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn does_not_simplify_without_else_branch() {
-        let input = "function check(active) { if (active) { return true; } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn does_not_simplify_non_boolean_return_values() {
-        let input = "function check(active) { if (active) { return 1; } else { return 0; } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn does_not_simplify_multiple_statements_in_branch() {
-        let input =
-            "function check(active) { if (active) { log(); return true; } else { return false; } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn does_not_simplify_else_if_branch() {
-        let input = "function check(active) { if (active) { return true; } else if (other) { return false; } else { return true; } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn preserves_comments_in_boolean_branches() {
-        let input = "function check(active) { if (active) { /* active */ return true; } else { return false; } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn does_not_simplify_identical_return_branches() {
-        let input = "function check(active) { if (active) { return true; } else { return true; } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn simplifies_boolean_branches_with_complex_condition() {
-        let input = "function check(user) { if (user && user.active) { return true; } else { return false; } }";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(
-            output,
-            "function check(user) { return !!(user && user.active); }"
-        );
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_generic_return_branches() {
-        let input = r#"function choose(flag) {
-            if (flag) { return "yes"; }
-            else { return "no"; }
-        }"#;
-
-        let (output, transformations) = run(input);
-
-        assert!(output.contains(r#"return (flag) ? ("yes") : ("no");"#));
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_boolean_conditional_expression() {
-        let input = "const result = condition ? true : false;";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "const result = !!(condition);");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_inverse_boolean_conditional_expression() {
-        let input = "const result = condition ? false : true;";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "const result = !(condition);");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn preserves_conditional_expression_with_identical_branches() {
-        let input = "const result = condition ? true : true;";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn simplifies_empty_if_block() {
-        let input = "if (ready) {}";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "if (ready) ;");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn converts_unmutated_let_to_const() {
-        let input = "let count = 1; console.log(count);";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "const count = 1; console.log(count);");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn preserves_mutated_let_declaration() {
-        let input = "let count = 1; count = 2;";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn preserves_let_without_initializer() {
-        let input = "let count; count = 1;";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-
-    #[test]
-    fn simplifies_true_and_expression() {
-        let input = "const result = true && getValue();";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "const result = (getValue());");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_false_or_expression() {
-        let input = "const result = false || getValue();";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "const result = (getValue());");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_false_and_expression() {
-        let input = "const result = false && getValue();";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "const result = false;");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn simplifies_true_or_expression() {
-        let input = "const result = true || getValue();";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, "const result = true;");
-        assert_eq!(transformations.len(), 1);
-    }
-
-    #[test]
-    fn preserves_logical_expression_with_comments() {
-        let input = "const result = true /* important */ && getValue();";
-
-        let (output, transformations) = run(input);
-
-        assert_eq!(output, input);
-        assert!(transformations.is_empty());
-    }
-}
+#[path = "tests/rules.rs"]
+mod tests;

@@ -788,7 +788,7 @@ async function handleRetryFailed() {
               <!-- Error / Cancellation Message -->
               <p
                 v-if="item.error"
-                class="mt-2 break-words text-xs"
+                class="mt-2 wrap-break-word text-xs"
                 :class="
                   item.status === 'cancelled'
                     ? 'text-amber-600'

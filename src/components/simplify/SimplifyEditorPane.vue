@@ -40,7 +40,7 @@ const emit = defineEmits(["update:modelValue", "change"]);
       </span>
     </header>
 
-    <div class="min-h-[360px] flex-1">
+    <div class="min-h-90 flex-1">
       <IDEContent
         :model-value="modelValue"
         :language="language"

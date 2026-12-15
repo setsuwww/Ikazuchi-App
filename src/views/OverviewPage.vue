@@ -52,7 +52,7 @@ const quickActions = [
       <div class="flex items-center gap-3 self-start sm:gap-4 md:self-auto">
         <div class="speech-bubble-enter">
           <div
-            class="speech-bubble-float relative max-w-[230px] rounded-md border border-zinc-200 bg-white px-3.5 py-2.5 sm:max-w-xs"
+            class="speech-bubble-float relative max-w-57.5 rounded-md border border-zinc-200 bg-white px-3.5 py-2.5 sm:max-w-xs"
           >
             <p class="text-xs font-medium leading-5 text-zinc-800">
               Hai! Selamat datang di
@@ -65,7 +65,7 @@ const quickActions = [
             <!-- Ekor bubble mengarah ke mascot -->
             <span
               aria-hidden="true"
-              class="absolute top-1/2 -right-[5px] h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-t border-r border-zinc-200 bg-white"
+              class="absolute top-1/2 -right-1.25 h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-t border-r border-zinc-200 bg-white"
             />
           </div>
         </div>
@@ -86,7 +86,7 @@ const quickActions = [
         v-for="action in quickActions"
         :key="action.title"
         @click="router.push(action.to)"
-        class="group flex min-h-[150px] flex-col items-start border border-zinc-200 bg-white p-5 text-left transition-colors hover:border-violet-300"
+        class="group flex min-h-37.5 flex-col items-start border border-zinc-200 bg-white p-5 text-left transition-colors hover:border-violet-300"
       >
         <div class="flex w-full items-center justify-between">
           <div class="flex size-9 items-center justify-center rounded-md bg-violet-50 text-violet-600">
@@ -121,7 +121,7 @@ const quickActions = [
         </span>
       </div>
 
-      <div class="flex min-h-[190px] flex-col items-center justify-center border border-dashed border-zinc-300 bg-white px-6 text-center">
+      <div class="flex min-h-47.5 flex-col items-center justify-center border border-dashed border-zinc-300 bg-white px-6 text-center">
         <div class="flex size-10 items-center justify-center rounded-full bg-zinc-100 text-zinc-400">
           <FileCode2 :size="19" />
         </div>

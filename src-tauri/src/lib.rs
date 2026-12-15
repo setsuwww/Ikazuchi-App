@@ -16,6 +16,8 @@ pub fn run() {
             commands::optimizer::scan_local_folder,
             commands::optimizer::start_batch_optimization,
             commands::optimizer::cancel_batch_optimization,
+            commands::optimizer::start_batch_simplification,
+            commands::optimizer::cancel_batch_simplification,
             commands::simplify::simplify_code,
         ])
         .run(tauri::generate_context!())

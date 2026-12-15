@@ -82,7 +82,7 @@ function statusClass(status) {
 
                 <p
                     v-if="item.error"
-                    class="w-full break-words text-xs text-red-600 sm:pl-12"
+                    class="w-full wrap-break-word text-xs text-red-600 sm:pl-12"
                 >
                     {{ item.error }}
                 </p>

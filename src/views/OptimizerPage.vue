@@ -1,10 +1,8 @@
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { listen } from "@tauri-apps/api/event";
+import { computed } from "vue";
 
-import { Zap, Loader2, FileText, XCircle, Code2, Gauge, Files, FolderOpen, Trash2, X, Play, LoaderCircle, CheckCircle2, CircleAlert, Ban, FolderCheck } from "lucide-vue-next";
+import { Zap, FileText, Code2, Gauge, Files, FolderOpen, Trash2, X, Play, LoaderCircle, CheckCircle2, CircleAlert, Ban, FolderCheck } from "lucide-vue-next";
 
 import PageHeader from "../components/shared/PageHeader.vue";
 import EnginePanel from "../components/optimizer/EnginePanel.vue";
@@ -15,442 +13,106 @@ import ResultMetric from "../components/optimizer/ResultMetric.vue";
 import SizeComparison from "../components/optimizer/SizeComparison.vue";
 import OutputPreview from "../components/optimizer/OutputPreview.vue";
 
-import { pickFiles, pickFolder } from "../lib/tauri/file-picker.js";
 import { scanLocalFolder, startBatchOptimization, cancelBatchOptimization, optimizeLocalFile } from "../lib/tauri/commands.js";
 import { getSettings } from "../lib/tauri/store.js";
 import { formatFileSize, formatFileError } from "../lib/tauri/filesystem.js";
 
-const files = ref([]);
-const sourceRoot = ref("");
-const outputDir = ref("");
+import { useBatchProcessor } from "../composables/useBatchProcessor.js";
 
-const processing = ref(false);
-const cancelling = ref(false);
-const scanning = ref(false);
+const batch = useBatchProcessor({
+  mode: "optimizer",
 
-const errorMessage = ref("");
-const successMessage = ref("");
+  runBatch: startBatchOptimization,
+  cancelBatch: cancelBatchOptimization,
 
-const batchId = ref("");
-const batchProgress = ref({
-  total: 0,
-  completed: 0,
-  succeeded: 0,
-  failed: 0,
-  cancelled: 0,
-  sourcePath: "",
-  status: "idle",
-  outputPath: null,
-  error: null,
+  progressEvent: "batch-optimization-progress",
+  scanFolder: scanLocalFolder,
+
+  supportedExtensions: [
+    "html", "htm", "css", "js", "mjs", "cjs", "jsx", "ts", "tsx", "json", "vue", "astro", "svelte",
+  ],
+
+  getMaxSizeMb: async () => {
+    const settings = await getSettings();
+    return settings.processing.maxFileSize;
+  },
+
+  previewFile: optimizeLocalFile,
+  outputSuffix: "optimized",
+  formatError: formatFileError,
 });
 
-const batchResult = ref(null);
-const previewResult = ref(null);
-
-let unlistenProgress = null;
-let unlistenDrop = null;
-
-const showConfirmModal = ref(false);
-
-const supportedExtensions = [
-  "html", "htm", "css", "js", "mjs", "cjs",
-  "jsx", "ts", "tsx", "json", "vue", "astro", "svelte",
-];
-
-const totalFiles = computed(() => files.value.length);
-
-const progressPercentage = computed(() => {
-  if (!batchProgress.value.total) return 0;
-
-  return Math.round(
-    (batchProgress.value.completed / batchProgress.value.total) * 100,
-  );
-});
-
-const canStart = computed(() => {
-  return files.value.length > 0 && !processing.value && !scanning.value;
-});
-
-const totalOriginalSize = computed(() => {
-  return (batchResult.value?.results || []).reduce(
-    (total, item) => total + (item.originalSize || 0),
-    0,
-  );
-});
-
-const totalOptimizedSize = computed(() => {
-  return (batchResult.value?.results || []).reduce(
-    (total, item) => total + (item.optimizedSize || 0),
-    0,
-  );
-});
-
-const totalSavedBytes = computed(() => {
-  return Math.max(0, totalOriginalSize.value - totalOptimizedSize.value);
-});
-
-const totalSavedPercentage = computed(() => {
-  if (!totalOriginalSize.value) return 0;
-
-  return (totalSavedBytes.value / totalOriginalSize.value) * 100;
-});
-
-const successfulResults = computed(() => {
-  return (batchResult.value?.results || []).filter(
-    (item) => item.status === "success",
-  );
-});
-
-const failedResults = computed(() => {
-  return (batchResult.value?.results || []).filter(
-    (item) => item.status === "failed",
-  );
-});
-
-function getFileName(path) {
-  return path.split(/[\\/]/).pop() || path;
-}
-
-function getExtension(path) {
-  const name = getFileName(path);
-  const index = name.lastIndexOf(".");
-
-  return index > -1 ? name.slice(index + 1).toLowerCase() : "";
-}
-
-function isSupportedFile(path) {
-  return supportedExtensions.includes(getExtension(path));
-}
-
-function getParentPath(path) {
-  const normalized = path.replace(/[\\/]+$/, "");
-  const separator = Math.max(
-    normalized.lastIndexOf("/"),
-    normalized.lastIndexOf("\\"),
-  );
-
-  return separator > -1 ? normalized.slice(0, separator) : "";
-}
-
-function getFolderOutputPath(folderPath) {
-  const normalized = folderPath.replace(/[\\/]+$/, "");
-  const separator = Math.max(
-    normalized.lastIndexOf("/"),
-    normalized.lastIndexOf("\\"),
-  );
-
-  const parent = separator > -1 ? normalized.slice(0, separator) : "";
-  const folderName = normalized.slice(separator + 1);
-  const delimiter = normalized.includes("\\") ? "\\" : "/";
-
-  return `${parent}${delimiter}${folderName}_optimized`;
-}
-
-function getFilesOutputPath(paths) {
-  const parent = getParentPath(paths[0]);
-
-  if (!parent) return "";
-
-  const delimiter = paths[0].includes("\\") ? "\\" : "/";
-
-  return `${parent}${delimiter}optimized`;
-}
-
-function resetResults() {
-  batchResult.value = null;
-  previewResult.value = null;
-  successMessage.value = "";
-  errorMessage.value = "";
-
-  batchProgress.value = {
-    total: 0,
-    completed: 0,
-    succeeded: 0,
-    failed: 0,
-    cancelled: 0,
-    sourcePath: "",
-    status: "idle",
-    outputPath: null,
-    error: null,
-  };
-}
-
-function addFiles(paths) {
-  const existing = new Set(files.value);
-  const validPaths = paths.filter(
-    (path) => isSupportedFile(path) && !existing.has(path),
-  );
-
-  if (!validPaths.length) return;
-
-  files.value = [...files.value, ...validPaths];
-
-  if (!sourceRoot.value) {
-    outputDir.value = getFilesOutputPath(files.value);
-  }
-
-  resetResults();
-}
-
-async function addFolder(folderPath) {
-  if (!folderPath || scanning.value) return;
-
-  scanning.value = true;
-  errorMessage.value = "";
-
-  try {
-    const scannedPaths = await scanLocalFolder(folderPath);
-
-    if (!Array.isArray(scannedPaths)) {
-      throw new Error("Folder scanner returned an invalid result.");
-    }
-
-    const existing = new Set(files.value);
-    const newPaths = scannedPaths.filter(
-      (path) => isSupportedFile(path) && !existing.has(path),
-    );
-
-    if (!newPaths.length) {
-      errorMessage.value = "No supported source files were found in this folder.";
-      return;
-    }
-
-    files.value = [...files.value, ...newPaths];
-
-    if (!sourceRoot.value && files.value.length === newPaths.length) {
-      sourceRoot.value = folderPath;
-      outputDir.value = getFolderOutputPath(folderPath);
-    } else {
-      sourceRoot.value = "";
-      outputDir.value = getFilesOutputPath(files.value);
-    }
-
-    resetResults();
-  } catch (error) {
-    errorMessage.value = formatFileError(error);
-  } finally {
-    scanning.value = false;
-  }
-}
-
-async function handleDroppedPaths(paths) {
-  if (!paths?.length || processing.value || scanning.value) return;
-
-  for (const path of paths) {
-    try {
-      const scannedPaths = await scanLocalFolder(path);
-
-      if (Array.isArray(scannedPaths)) {
-        const existing = new Set(files.value);
-        const newPaths = scannedPaths.filter(
-          (item) => isSupportedFile(item) && !existing.has(item),
-        );
-
-        if (newPaths.length) {
-          files.value = [...files.value, ...newPaths];
-
-          if (!sourceRoot.value && files.value.length === newPaths.length) {
-            sourceRoot.value = path;
-            outputDir.value = getFolderOutputPath(path);
-          } else {
-            sourceRoot.value = "";
-            outputDir.value = getFilesOutputPath(files.value);
-          }
-
-          resetResults();
-        }
-
-        continue;
-      }
-    } catch {
-      // A dropped path that is not a directory is treated as a file.
-    }
-
-    addFiles([path]);
-  }
-}
-
-async function handleBrowseFiles() {
-  try {
-    const paths = await pickFiles();
-
-    if (paths?.length) {
-      sourceRoot.value = "";
-      addFiles(paths);
-      outputDir.value = getFilesOutputPath(files.value);
-    }
-  } catch (error) {
-    errorMessage.value = formatFileError(error);
-  }
-}
-
-async function handleBrowseFolder() {
-  try {
-    const folderPath = await pickFolder();
-
-    if (folderPath) {
-      await addFolder(folderPath);
-    }
-  } catch (error) {
-    errorMessage.value = formatFileError(error);
-  }
-}
-
-function removeFile(path) {
-  if (processing.value) return;
-
-  files.value = files.value.filter((item) => item !== path);
-
-  if (!files.value.length) {
-    sourceRoot.value = "";
-    outputDir.value = "";
-  } else if (!sourceRoot.value) {
-    outputDir.value = getFilesOutputPath(files.value);
-  }
-
-  resetResults();
-}
-
-function clearFiles() {
-  if (processing.value) return;
-
-  files.value = [];
-  sourceRoot.value = "";
-  outputDir.value = "";
-
-  resetResults();
-}
-
-async function startOptimization() {
-  if (!files.value.length || processing.value || !outputDir.value) return;
-
-  showConfirmModal.value = true;
-}
-
-function cancelConfirmation() {
-  showConfirmModal.value = false;
+// Shared state
+const state = batch.state;
+
+// State exposed to the existing template
+const files = computed(() => state.files);
+const sourceRoot = computed(() => state.sourceRoot);
+const outputDir = computed(() => state.outputDir);
+
+const processing = computed(() => state.processing);
+const cancelling = computed(() => state.cancelling);
+const scanning = computed(() => state.scanning);
+
+const errorMessage = computed(() => state.errorMessage);
+const successMessage = computed(() => state.successMessage);
+
+const batchId = computed(() => state.batchId);
+const batchProgress = computed(() => state.batchProgress);
+
+const batchResult = computed(() => state.batchResult);
+const previewResult = computed(() => state.previewResult);
+
+const showConfirmModal = computed(
+  () => state.showConfirmModal,
+);
+
+// Existing template computations
+const {
+  totalFiles,
+  canStart,
+  progressPercentage,
+
+  successfulResults,
+  failedResults,
+
+  totalOriginalSize,
+  totalOptimizedSize,
+  totalSavedBytes,
+  totalSavedPercentage,
+} = batch;
+
+// Existing template helpers
+const {
+  getFileName,
+  getExtension,
+
+  handleBrowseFiles,
+  handleBrowseFolder,
+
+  removeFile,
+  clearFiles,
+
+  cancelConfirmation,
+  executeBatch,
+} = batch;
+
+// Page actions
+function startOptimization() {
+  batch.startBatch();
 }
 
 async function confirmOptimization() {
   if (processing.value || !files.value.length) return;
 
-  showConfirmModal.value = false;
-
-  await executeOptimization();
-}
-
-async function executeOptimization() {
-  processing.value = true;
-  cancelling.value = false;
-  errorMessage.value = "";
-  successMessage.value = "";
-  batchResult.value = null;
-  previewResult.value = null;
-
-  const currentBatchId = crypto.randomUUID();
-  batchId.value = currentBatchId;
-
-  try {
-    const settings = await getSettings();
-    const maxSizeMb = settings.processing.maxFileSize;
-
-    if (files.value.length === 1) {
-      previewResult.value = await optimizeLocalFile(
-        files.value[0],
-        maxSizeMb
-      );
-    }
-
-    const result = await startBatchOptimization({
-      batchId: currentBatchId,
-      paths: files.value,
-      outputDir: outputDir.value,
-      sourceRoot: sourceRoot.value || null,
-      outputMode: sourceRoot.value
-        ? "preserve_structure"
-        : "directory",
-      maxSizeMb,
-    });
-
-    batchResult.value = result;
-    successMessage.value = "Optimization completed successfully.";
-
-    batchProgress.value = {
-      ...batchProgress.value,
-      completed: result.completed ?? files.value.length,
-      succeeded: result.succeeded ?? 0,
-      failed: result.failed ?? 0,
-      status: "completed",
-    };
-  } catch (error) {
-    errorMessage.value = formatFileError(error);
-  } finally {
-    processing.value = false;
-    cancelling.value = false;
-  }
+  await executeBatch();
 }
 
 async function cancelOptimization() {
-  if (!processing.value || !batchId.value || cancelling.value) return;
-
-  cancelling.value = true;
-
-  try {
-    await cancelBatchOptimization(batchId.value);
-  } catch (error) {
-    errorMessage.value = formatFileError(error);
-    cancelling.value = false;
-  }
+  await batch.cancelProcessing();
 }
-
-async function setupProgressListener() {
-  unlistenProgress = await listen(
-    "batch-optimization-progress",
-    (event) => {
-      const payload = event.payload;
-
-      if (payload?.batchId !== batchId.value) return;
-
-      batchProgress.value = {
-        ...batchProgress.value,
-        total: payload.total ?? batchProgress.value.total,
-        completed: payload.completed ?? 0,
-        succeeded: payload.succeeded ?? 0,
-        failed: payload.failed ?? 0,
-        cancelled: payload.cancelled ?? 0,
-        sourcePath: payload.sourcePath ?? "",
-        status: payload.status ?? "processing",
-        outputPath: payload.outputPath ?? null,
-        error: payload.error ?? null,
-      };
-    },
-  );
-}
-
-async function setupDropListener() {
-  unlistenDrop = await getCurrentWebview().onDragDropEvent((event) => {
-    if (event.payload.type !== "drop") return;
-
-    handleDroppedPaths(event.payload.paths);
-  });
-}
-
-onMounted(async () => {
-  try {
-    await Promise.all([
-      setupProgressListener(),
-      setupDropListener(),
-    ]);
-  } catch (error) {
-    console.error("Failed to initialize optimizer listeners:", error);
-  }
-});
-
-onBeforeUnmount(() => {
-  unlistenProgress?.();
-  unlistenDrop?.();
-});
 </script>
+
 
 <template>
   <section class="mx-auto max-w-350 space-y-7 p-8">

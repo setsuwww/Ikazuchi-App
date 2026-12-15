@@ -1,5 +1,6 @@
 pub mod result;
 pub mod rules;
+pub mod validation;
 
 use std::path::Path;
 
@@ -35,16 +36,16 @@ pub fn simplify(content: &str, extension: &str) -> Result<SimplifyResult, AppErr
 
     let allocator = Allocator::default();
 
-    // Phase 6.1: parse the original source.
+    // Phase 6.1: Parse and validate original source.
     let parsed = Parser::new(&allocator, content, source_type).parse();
 
-    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
-        let details = parsed
-            .diagnostics
-            .iter()
-            .map(|diagnostic| diagnostic.to_string())
-            .collect::<Vec<_>>()
-            .join("\n");
+    let source_validation = validation::validate_diagnostics(
+        parsed.fatal_error,
+        parsed.diagnostics.iter().map(ToString::to_string).collect(),
+    );
+
+    if !source_validation.is_valid {
+        let details = source_validation.diagnostics.join("\n");
 
         return Err(AppError::new(
             "SIMPLIFY_PARSE_FAILED",
@@ -54,7 +55,7 @@ pub fn simplify(content: &str, extension: &str) -> Result<SimplifyResult, AppErr
 
     let mut program = parsed.program;
 
-    // Phase 6.2: build semantic information for safe transformations.
+    // Phase 6.2: Build semantic information for safe transformations.
     let semantic_result = SemanticBuilder::new()
         .with_check_syntax_error(true)
         .build(&program);
@@ -73,26 +74,30 @@ pub fn simplify(content: &str, extension: &str) -> Result<SimplifyResult, AppErr
         ));
     }
 
-    // Phases 1–5: apply conservative AST transformations.
+    // Phases 1–5: Apply conservative AST transformations.
     let immutable_declarations =
         rules::collect_immutable_declarations(&program, semantic_result.semantic.scoping());
 
-    // Release the semantic borrow before mutating the AST.
+    // Release semantic borrow before continuing.
     drop(semantic_result);
 
     let (transformed_code, transformations) =
         rules::apply(content, &mut program, &immutable_declarations);
 
-    // Phase 6.3: parse transformed output again.
+    // Phase 6.3: Parse and validate transformed output.
     let validated = Parser::new(&allocator, &transformed_code, source_type).parse();
 
-    if validated.fatal_error || !validated.diagnostics.is_empty() {
-        let details = validated
+    let output_validation = validation::validate_diagnostics(
+        validated.fatal_error,
+        validated
             .diagnostics
             .iter()
-            .map(|diagnostic| diagnostic.to_string())
-            .collect::<Vec<_>>()
-            .join("\n");
+            .map(ToString::to_string)
+            .collect(),
+    );
+
+    if !output_validation.is_valid {
+        let details = output_validation.diagnostics.join("\n");
 
         return Err(AppError::new(
             "SIMPLIFY_VALIDATION_FAILED",
@@ -102,7 +107,7 @@ pub fn simplify(content: &str, extension: &str) -> Result<SimplifyResult, AppErr
         ));
     }
 
-    // Phase 6.4: validate semantic consistency of transformed output.
+    // Phase 6.4: Validate semantic consistency of transformed output.
     let validation_semantic = SemanticBuilder::new()
         .with_check_syntax_error(true)
         .build(&validated.program);
@@ -123,7 +128,7 @@ pub fn simplify(content: &str, extension: &str) -> Result<SimplifyResult, AppErr
         ));
     }
 
-    // Generate readable output only after all validation succeeds.
+    // Phase 6.5: Generate readable output after all validation succeeds.
     let generated = Codegen::new()
         .with_options(CodegenOptions {
             minify: false,
@@ -138,3 +143,7 @@ pub fn simplify(content: &str, extension: &str) -> Result<SimplifyResult, AppErr
         transformations,
     ))
 }
+
+#[cfg(test)]
+#[path = "tests/pipeline.rs"]
+mod tests;
