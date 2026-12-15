@@ -1,7 +1,15 @@
 <script setup>
-import { ref, reactive, onMounted } from "vue";
-import { getSettings, updateSettings, resetSettings } from "../lib/tauri/store.js";
+import { ref, onMounted } from "vue";
 import { Palette, Code2, Cpu, Save, RotateCcw, LoaderCircle, Check, AlertCircle } from "lucide-vue-next";
+
+import { useAppSettings } from "../composables/useAppSettings";
+
+const {
+  settings,
+  initAppSettings,
+  saveAppSettings,
+  restoreAppSettings,
+} = useAppSettings();
 
 const loading = ref(true);
 const saving = ref(false);
@@ -9,58 +17,17 @@ const resetting = ref(false);
 const saveStatus = ref("");
 const errorMessage = ref("");
 
-const settings = reactive({
-  appearance: {
-    theme: "light",
-    accentColor: "violet",
-  },
-  editor: {
-    fontSize: 14,
-    tabSize: 2,
-    wordWrap: true,
-    minimap: false,
-  },
-  processing: {
-    preserveOriginal: true,
-    createBackup: true,
-    maxFileSize: 50,
-  },
-});
-
-const sections = [
-  {
-    id: "appearance",
-    label: "Appearance",
-    description: "Customize how Ikazuchi looks.",
-    icon: Palette,
-  },
-  {
-    id: "editor",
-    label: "Editor",
-    description: "Configure your code editing preferences.",
-    icon: Code2,
-  },
-  {
-    id: "processing",
-    label: "Processing",
-    description: "Control how files are processed.",
-    icon: Cpu,
-  },
-];
+let saveTimer;
 
 async function loadSettings() {
   loading.value = true;
   errorMessage.value = "";
 
   try {
-    const saved = await getSettings();
-
-    Object.assign(settings.appearance, saved.appearance);
-    Object.assign(settings.editor, saved.editor);
-    Object.assign(settings.processing, saved.processing);
+    await initAppSettings();
   } catch (error) {
     errorMessage.value = "Failed to load local settings.";
-    console.error("Failed to load settings:", error);
+    console.error(error);
   } finally {
     loading.value = false;
   }
@@ -72,20 +39,17 @@ async function saveSettings() {
   errorMessage.value = "";
 
   try {
-    await updateSettings({
-      appearance: { ...settings.appearance },
-      editor: { ...settings.editor },
-      processing: { ...settings.processing },
-    });
+    await saveAppSettings();
 
     saveStatus.value = "saved";
 
-    setTimeout(() => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
       saveStatus.value = "";
     }, 2500);
   } catch (error) {
     errorMessage.value = "Failed to save settings.";
-    console.error("Failed to save settings:", error);
+    console.error(error);
   } finally {
     saving.value = false;
   }
@@ -102,16 +66,11 @@ async function restoreDefaults() {
   errorMessage.value = "";
 
   try {
-    const defaults = await resetSettings();
-
-    Object.assign(settings.appearance, defaults.appearance);
-    Object.assign(settings.editor, defaults.editor);
-    Object.assign(settings.processing, defaults.processing);
-
+    await restoreAppSettings();
     saveStatus.value = "saved";
   } catch (error) {
     errorMessage.value = "Failed to restore default settings.";
-    console.error("Failed to reset settings:", error);
+    console.error(error);
   } finally {
     resetting.value = false;
   }
@@ -119,6 +78,7 @@ async function restoreDefaults() {
 
 onMounted(loadSettings);
 </script>
+
 
 <template>
   <div class="mx-auto p-8">
@@ -151,19 +111,13 @@ onMounted(loadSettings);
 
       <div class="space-y-8">
         <!-- Appearance -->
-        <section
-          id="appearance"
-          class="border border-zinc-200 bg-white"
-        >
+
+        <section id="appearance" class="border border-zinc-200 bg-white">
           <div class="flex items-start gap-3 border-b border-zinc-200 px-6 py-5">
-            <div class="mt-0.5 text-violet-600">
-              <Palette :size="19" />
-            </div>
+            <Palette :size="19" class="mt-0.5 text-violet-600" />
 
             <div>
-              <h2 class="text-sm font-semibold text-zinc-900">
-                Appearance
-              </h2>
+              <h2 class="text-sm font-semibold text-zinc-900">Appearance</h2>
               <p class="mt-1 text-xs text-zinc-500">
                 Customize how Ikazuchi looks.
               </p>
@@ -171,6 +125,7 @@ onMounted(loadSettings);
           </div>
 
           <div class="space-y-5 px-6 py-5">
+            <!-- Theme -->
             <div class="flex items-center justify-between gap-6">
               <div>
                 <p class="text-sm font-medium text-zinc-800">Theme</p>
@@ -179,31 +134,89 @@ onMounted(loadSettings);
                 </p>
               </div>
 
-              <select
-                v-model="settings.appearance.theme"
-                class="w-40 border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 outline-none focus:border-violet-500"
-              >
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-                <option value="system">System</option>
-              </select>
+              <div class="flex gap-2">
+                <button
+                  v-for="theme in ['light', 'dark']"
+                  :key="theme"
+                  type="button"
+                  @click="settings.appearance.theme = theme"
+                  :class="[
+                    'rounded-md border px-4 py-2 text-xs font-medium capitalize',
+                    settings.appearance.theme === theme
+                      ? 'border-violet-500 bg-violet-50 text-violet-700'
+                      : 'border-zinc-200 text-zinc-500 hover:bg-zinc-50',
+                  ]"
+                >
+                  {{ theme }}
+                </button>
+              </div>
             </div>
 
             <div class="h-px bg-zinc-100"></div>
 
+            <!-- Accent -->
             <div class="flex items-center justify-between gap-6">
               <div>
-                <p class="text-sm font-medium text-zinc-800">
-                  Accent color
-                </p>
+                <p class="text-sm font-medium text-zinc-800">Accent color</p>
                 <p class="mt-1 text-xs text-zinc-500">
-                  The primary accent used throughout the application.
+                  Choose your primary interface color.
                 </p>
               </div>
 
-              <div class="flex items-center gap-2 text-sm text-zinc-700">
-                <span class="h-3 w-3 bg-violet-600"></span>
-                Violet
+              <div class="flex gap-2">
+                <button
+                  v-for="accent in [
+                    { id: 'violet', color: '#7c3aed' },
+                    { id: 'sky', color: '#0284c7' },
+                  ]"
+                  :key="accent.id"
+                  type="button"
+                  @click="settings.appearance.accentColor = accent.id"
+                  :class="[
+                    'flex items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium capitalize',
+                    settings.appearance.accentColor === accent.id
+                      ? 'border-zinc-400 bg-zinc-50 text-zinc-900'
+                      : 'border-zinc-200 text-zinc-500',
+                  ]"
+                >
+                  <span
+                    class="size-3 rounded-full"
+                    :style="{ backgroundColor: accent.color }"
+                  />
+                  {{ accent.id }}
+                </button>
+              </div>
+            </div>
+
+            <div class="h-px bg-zinc-100"></div>
+
+            <!-- Radius -->
+            <div class="flex items-center justify-between gap-6">
+              <div>
+                <p class="text-sm font-medium text-zinc-800">Corner style</p>
+                <p class="mt-1 text-xs text-zinc-500">
+                  Adjust the roundness of interface elements.
+                </p>
+              </div>
+
+              <div class="flex gap-2">
+                <button
+                  v-for="radius in ['sharp', 'soft']"
+                  :key="radius"
+                  type="button"
+                  @click="settings.appearance.radius = radius"
+                  :class="[
+                    'border px-4 py-2 text-xs font-medium capitalize',
+                    settings.appearance.radius === radius
+                      ? 'border-violet-500 bg-violet-50 text-violet-700'
+                      : 'border-zinc-200 text-zinc-500',
+                  ]"
+                  :style="{
+                    borderRadius: radius === 'sharp' ? '2px' : '12px'
+                  }"
+                >
+                  {{ radius }}
+                </button>
               </div>
             </div>
           </div>

@@ -89,7 +89,7 @@ watch(searchQuery, (value) => {
       <!-- Search -->
       <div class="relative">
         <div
-          class="flex h-9 w-9 items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 transition-all duration-200 focus-within:w-64 focus-within:border-violet-300 focus-within:bg-white sm:w-52.5 sm:focus-within:w-64"
+          class="flex h-9 w-9 items-center gap-2 rounded-full border border-zinc-100 bg-zinc-100 px-2.5 transition-all duration-200 focus-within:w-64 focus-within:border-violet-300 focus-within:bg-white sm:w-52.5 sm:focus-within:w-64"
         >
           <Search :size="15" class="shrink-0 text-zinc-400" />
 

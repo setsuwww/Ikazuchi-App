@@ -31,11 +31,11 @@ const routes = [
     },
   },
   {
-    path: "/files",
-    name: "files",
-    component: () => import("../views/FilesPage.vue"),
+    path: "/components",
+    name: "components",
+    component: () => import("../views/ComponentsScannerPage.vue"),
     meta: {
-      title: "File Manager",
+      title: "Components",
     },
   },
   {

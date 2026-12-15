@@ -1,5 +1,144 @@
 @import "tailwindcss";
 
+/* =========================================
+   GLOBAL APPEARANCE
+========================================= */
+
+:root {
+  color-scheme: light;
+
+  --app-accent: #7c3aed;
+  --app-accent-hover: #6d28d9;
+  --app-accent-soft: #f5f3ff;
+
+  --app-bg: #fafafa;
+  --app-surface: #ffffff;
+  --app-surface-muted: #f4f4f5;
+
+  --app-text: #18181b;
+  --app-text-muted: #71717a;
+
+  --app-border: #e4e4e7;
+
+  --app-radius-sm: 6px;
+  --app-radius-md: 8px;
+  --app-radius-lg: 12px;
+}
+
+/* Accent: Violet */
+:root[data-accent="violet"] {
+  --app-accent: #7c3aed;
+  --app-accent-hover: #6d28d9;
+  --app-accent-soft: #f5f3ff;
+}
+
+/* Accent: Sky */
+:root[data-accent="sky"] {
+  --app-accent: #0284c7;
+  --app-accent-hover: #0369a1;
+  --app-accent-soft: #f0f9ff;
+}
+
+/* Theme: Dark */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --app-bg: #09090b;
+  --app-surface: #18181b;
+  --app-surface-muted: #27272a;
+
+  --app-text: #fafafa;
+  --app-text-muted: #a1a1aa;
+
+  --app-border: #3f3f46;
+}
+
+/* Radius: Sharp */
+:root[data-radius="sharp"] {
+  --app-radius-sm: 2px;
+  --app-radius-md: 3px;
+  --app-radius-lg: 5px;
+}
+
+/* Radius: Soft */
+:root[data-radius="soft"] {
+  --app-radius-sm: 6px;
+  --app-radius-md: 10px;
+  --app-radius-lg: 16px;
+}
+
+
+/* =========================================
+   LEGACY TAILWIND COMPATIBILITY
+========================================= */
+
+:root[data-theme="dark"] body {
+  background-color: var(--app-bg);
+  color: var(--app-text);
+}
+
+:root[data-theme="dark"] .bg-white {
+  background-color: var(--app-surface);
+}
+
+:root[data-theme="dark"] .bg-zinc-50 {
+  background-color: var(--app-bg);
+}
+
+:root[data-theme="dark"] .bg-zinc-100 {
+  background-color: var(--app-surface-muted);
+}
+
+:root[data-theme="dark"] .border-zinc-100,
+:root[data-theme="dark"] .border-zinc-200 {
+  border-color: var(--app-border);
+}
+
+:root[data-theme="dark"] .text-zinc-900,
+:root[data-theme="dark"] .text-zinc-800,
+:root[data-theme="dark"] .text-zinc-700 {
+  color: var(--app-text);
+}
+
+:root[data-theme="dark"] .text-zinc-500,
+:root[data-theme="dark"] .text-zinc-400 {
+  color: var(--app-text-muted);
+}
+
+/* Global accent */
+.text-violet-600 {
+  color: var(--app-accent);
+}
+
+.text-violet-700 {
+  color: var(--app-accent);
+}
+
+.bg-violet-600 {
+  background-color: var(--app-accent);
+}
+
+.hover\:bg-violet-700:hover {
+  background-color: var(--app-accent-hover);
+}
+
+.border-violet-500 {
+  border-color: var(--app-accent);
+}
+
+/* Global corner style */
+.rounded-md {
+  border-radius: var(--app-radius-sm);
+}
+
+.rounded-lg {
+  border-radius: var(--app-radius-md);
+}
+
+.rounded-xl {
+  border-radius: var(--app-radius-lg);
+}
+
 @font-face {
   font-family: "Figtree";
   src: url("/fonts/Figtree-VariableFont_wght.ttf") format("truetype");

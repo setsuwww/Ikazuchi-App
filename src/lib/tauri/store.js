@@ -6,6 +6,7 @@ const DEFAULT_SETTINGS = {
   appearance: {
     theme: "light",
     accentColor: "violet",
+    radius: "soft",
   },
 
   editor: {
