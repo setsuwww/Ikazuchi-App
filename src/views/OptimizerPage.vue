@@ -126,20 +126,20 @@ async function cancelOptimization() {
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div class="min-w-0 space-y-5">
         <!-- Input -->
-        <section class="rounded-xs border border-zinc-200 bg-white">
+        <section class="rounded-lg border border-zinc-200 bg-white">
           <div class="border-b border-zinc-100 px-5 py-4">
             <div class="flex items-center justify-between gap-3">
               <div>
-                <h2 class="text-sm font-semibold text-zinc-900">
+                <h2 class="text-sm font-semibold text-zinc-500">
                   Source files
                 </h2>
-                <p class="mt-1 text-xs text-zinc-500">
+                <p class="mt-1 text-xs text-zinc-400">
                   Drop files or folders here, or browse your computer.
                 </p>
               </div>
 
               <span
-                class="rounded-xs border border-zinc-200 px-2.5 py-1 text-xs text-zinc-600"
+                class="rounded-full border border-zinc-200 px-2.5 py-1 text-xs text-zinc-600"
               >
                 {{ totalFiles }} files
               </span>
@@ -151,16 +151,16 @@ async function cancelOptimization() {
               class="flex min-h-44 flex-col items-center justify-center rounded-xs border border-dashed border-zinc-300 bg-zinc-50/70 px-5 py-8 text-center"
             >
               <div
-                class="flex h-11 w-11 items-center justify-center rounded-xs border border-zinc-200 bg-white text-zinc-600"
+                class="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-200/60 text-zinc-600"
               >
                 <Files :size="21" />
               </div>
 
-              <p class="mt-3 text-sm font-medium text-zinc-800">
+              <p class="mt-3 text-sm font-medium text-zinc-500">
                 Drag and drop files or folders
               </p>
 
-              <p class="mt-1 max-w-sm text-xs leading-5 text-zinc-500">
+              <p class="mt-1 max-w-sm text-xs leading-5 text-zinc-400">
                 Folders are scanned recursively. Supported source files are
                 added to the processing queue.
               </p>
@@ -169,7 +169,7 @@ async function cancelOptimization() {
                 <button
                   type="button"
                   :disabled="processing || scanning"
-                  class="inline-flex h-9 items-center gap-2 rounded-xs bg-violet-700 px-3.5 text-xs font-medium text-white transition hover:bg-violet-900 disabled:cursor-not-allowed disabled:opacity-50"
+                  class="button-primary inline-flex h-9 px-3.5 gap-2 items-center rounded-full text-xs font-medium"
                   @click="handleBrowseFiles"
                 >
                   <Files :size="14" />
@@ -179,7 +179,7 @@ async function cancelOptimization() {
                 <button
                   type="button"
                   :disabled="processing || scanning"
-                  class="inline-flex h-9 items-center gap-2 rounded-xs border border-zinc-300 bg-white px-3.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  class="button-outline inline-flex h-9 px-3.5 gap-2 items-center rounded-full text-xs font-medium"
                   @click="handleBrowseFolder"
                 >
                   <FolderOpen :size="14" />
@@ -199,15 +199,15 @@ async function cancelOptimization() {
         </section>
 
         <!-- Queue -->
-        <section class="overflow-hidden rounded-xs border border-zinc-200 bg-white">
+        <section class="overflow-hidden rounded-lg border border-zinc-200 bg-white">
           <div
             class="flex items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4"
           >
             <div>
-              <h2 class="text-sm font-semibold text-zinc-700">
+              <h2 class="text-sm font-semibold text-zinc-500">
                 Processing queue
               </h2>
-              <p class="mt-1 text-xs text-zinc-500">
+              <p class="mt-1 text-xs text-zinc-400">
                 {{ totalFiles }} source files selected
               </p>
             </div>
@@ -231,7 +231,7 @@ async function cancelOptimization() {
               class="flex items-center gap-3 px-5 py-3"
             >
               <div
-                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xs border border-amber-100 bg-amber-50 text-amber-500"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-500"
               >
                 <FileText :size="16" />
               </div>
@@ -246,7 +246,7 @@ async function cancelOptimization() {
               </div>
 
               <span
-                class="shrink-0 rounded-xs border border-zinc-200 px-2 py-1 text-[10px] font-medium uppercase text-zinc-500"
+                class="shrink-0 rounded-full bg-zinc-100 px-2 py-1 text-[10px] font-medium uppercase text-zinc-500"
               >
                 {{ getExtension(file) || "FILE" }}
               </span>
@@ -254,7 +254,7 @@ async function cancelOptimization() {
               <button
                 type="button"
                 :disabled="processing"
-                class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-zinc-400 transition hover:bg-zinc-100 hover:text-red-600 disabled:opacity-30"
+                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-400 transition hover:bg-red-500 hover:text-red-50 disabled:opacity-30"
                 aria-label="Remove file"
                 @click="removeFile(file)"
               >
@@ -265,7 +265,7 @@ async function cancelOptimization() {
 
           <div v-else class="px-5 py-10 text-center">
             <Files :size="22" class="mx-auto text-zinc-300" />
-            <p class="mt-3 text-xs font-medium text-zinc-600">
+            <p class="mt-3 text-xs font-medium text-zinc-400">
               No files in queue
             </p>
             <p class="mt-1 text-xs text-zinc-400">
@@ -275,10 +275,10 @@ async function cancelOptimization() {
         </section>
 
         <!-- Output -->
-        <section class="rounded-xs border border-zinc-200 bg-white p-5">
+        <section class="rounded-lg border border-zinc-200 bg-white p-5">
           <div class="flex items-start gap-3">
             <div
-              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xs border border-lime-200 bg-lime-50 text-lime-600"
+              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-lime-50 text-lime-600"
             >
               <FolderCheck :size="17" />
             </div>
@@ -294,7 +294,7 @@ async function cancelOptimization() {
 
               <div
                 v-if="outputDir"
-                class="mt-3 break-all rounded-xs border border-lime-100 bg-lime-50/50 px-3 py-2.5 font-mono text-xs text-lime-800"
+                class="mt-3 break-all rounded-full bg-zinc-100 px-3 py-2.5 font-mono text-xs text-zinc-600"
               >
                 {{ outputDir }}
               </div>
@@ -329,7 +329,7 @@ async function cancelOptimization() {
         />
 
         <!-- Process controls -->
-        <section class="rounded-xs border border-zinc-200 bg-white p-5">
+        <section class="rounded-lg border border-zinc-200 bg-white p-5">
           <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 class="text-sm font-semibold text-zinc-900">
@@ -345,7 +345,7 @@ async function cancelOptimization() {
                 v-if="processing"
                 type="button"
                 :disabled="cancelling"
-                class="inline-flex h-10 items-center justify-center gap-2 rounded-xs border border-zinc-200 px-4 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50"
+                class="inline-flex h-9 items-center justify-center gap-2 rounded-xs border border-zinc-200 px-4 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50"
                 @click="cancelOptimization"
               >
                 <Ban :size="14" />
@@ -355,7 +355,7 @@ async function cancelOptimization() {
               <button
                 type="button"
                 :disabled="!canStart"
-                class="inline-flex h-10 items-center justify-center gap-2 rounded-xs bg-violet-700 px-4 text-xs font-semibold text-white transition hover:bg-violet-900 disabled:cursor-not-allowed disabled:opacity-40"
+                class="button-primary inline-flex h-9 gap-2 px-4 text-xs items-center justify-center rounded-full"
                 @click="startOptimization"
               >
                 <LoaderCircle
@@ -373,7 +373,7 @@ async function cancelOptimization() {
         <!-- Progress -->
         <section
           v-if="processing || batchProgress.completed > 0"
-          class="rounded-xs border border-zinc-200 bg-white p-5 shadow-xs"
+          class="rounded-lg border border-zinc-200 bg-white p-5 shadow-xs"
         >
           <!-- Header -->
           <div class="flex items-center justify-between gap-3">
@@ -389,7 +389,7 @@ async function cancelOptimization() {
             </div>
 
             <span
-              class="inline-flex items-center rounded-xs border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-violet-700"
+              class="inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-mono font-semibold tabular-nums text-violet-700"
             >
               {{ progressPercentage }}%
             </span>
@@ -399,7 +399,7 @@ async function cancelOptimization() {
           <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <!-- Succeeded -->
             <div
-              class="flex items-center gap-3 border-0 border-l-4 pl-4 py-2 bg-emerald-50/70 border-emerald-200/80"
+              class="flex items-center gap-3 pl-4 rounded-lg py-2 bg-emerald-50/70"
             >
               <div class="min-w-0">
                 <p class="text-lg leading-tight font-semibold tabular-nums text-emerald-700">
@@ -411,7 +411,7 @@ async function cancelOptimization() {
 
             <!-- Cancelled -->
             <div
-              class="flex items-center gap-3 border-0 border-l-4 pl-4 py-2 bg-amber-50/70 border-amber-200/80"
+              class="flex items-center gap-3 pl-4 rounded-lg py-2 bg-amber-50/70"
             >
               <div class="min-w-0">
                 <p class="text-lg leading-tight font-semibold tabular-nums text-amber-700">
@@ -423,7 +423,7 @@ async function cancelOptimization() {
 
             <!-- Failed -->
             <div
-              class="flex items-center gap-3 border-0 border-l-4 pl-4 py-2 bg-rose-50/70 border-rose-200/80"
+              class="flex items-center gap-3 pl-4 rounded-lg py-2 bg-rose-50/70"
             >
               <div class="min-w-0">
                 <p class="text-lg leading-tight font-semibold tabular-nums text-rose-700">

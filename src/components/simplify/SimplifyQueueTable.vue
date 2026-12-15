@@ -34,13 +34,13 @@ function getSavedPercent(file) {
 </script>
 
 <template>
-  <section class="overflow-hidden rounded-xs border border-zinc-200 bg-white">
+  <section class="overflow-hidden rounded-lg border border-zinc-200 bg-white">
     <div
       class="flex items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4"
     >
       <div>
-        <h2 class="text-sm font-semibold text-zinc-700">Processing queue</h2>
-        <p class="mt-1 text-xs text-zinc-500">
+        <h2 class="text-sm font-semibold text-zinc-500">Processing queue</h2>
+        <p class="mt-1 text-xs text-zinc-400">
           {{ files.length }} source files selected · Click a row to inspect in IDE
         </p>
       </div>
@@ -100,7 +100,7 @@ function getSavedPercent(file) {
 
             <td class="px-3 py-3">
               <span
-                class="rounded-xs border border-zinc-200 px-2 py-0.5 text-[10px] font-medium uppercase text-zinc-500"
+                class="rounded-full px-2 py-0.5 text-[10px] font-medium uppercase bg-zinc-100 text-zinc-500"
               >
                 {{ file.extension || "FILE" }}
               </span>
@@ -161,7 +161,7 @@ function getSavedPercent(file) {
               <button
                 type="button"
                 :disabled="disabled"
-                class="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-400 transition hover:bg-zinc-100 hover:text-red-600 disabled:opacity-30"
+                class="inline-flex h-6 w-6 items-center justify-center rounded-full text-zinc-400 transition hover:bg-red-500 hover:text-red-50 disabled:opacity-30"
                 aria-label="Remove file"
                 @click.stop="emit('remove', file)"
               >
@@ -175,7 +175,7 @@ function getSavedPercent(file) {
 
     <div v-else class="px-5 py-10 text-center">
       <Files :size="22" class="mx-auto text-zinc-300" />
-      <p class="mt-3 text-xs font-medium text-zinc-600">No files in queue</p>
+      <p class="mt-3 text-xs font-medium text-zinc-400">No files in queue</p>
       <p class="mt-1 text-xs text-zinc-400">
         Select files or drop a folder above to get started.
       </p>

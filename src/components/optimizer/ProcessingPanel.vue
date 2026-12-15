@@ -14,7 +14,7 @@ defineProps({
 </script>
 
 <template>
-  <section class="rounded-xs border border-zinc-200 bg-white p-5">
+  <section class="rounded-lg border border-zinc-200 bg-white p-5">
     <div class="flex items-center gap-2">
       <Settings2 :size="16" class="text-zinc-500" />
       <h2 class="text-sm font-semibold text-zinc-900">

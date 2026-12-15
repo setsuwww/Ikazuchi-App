@@ -408,9 +408,11 @@ defineExpose({
 
 .ide-editor :deep(.cm-editor) {
   height: 100%;
+  max-height: calc(70 * 1.7 * 1em + 24px);
 }
 
 .ide-editor :deep(.cm-scroller) {
   height: 100%;
+  overflow: auto;
 }
 </style>

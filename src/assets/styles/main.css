@@ -107,3 +107,12 @@ button:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+@layer components {
+    .button-primary {
+        @apply bg-violet-500 border border-violet-600 text-white transition-colors hover:bg-violet-600 hover:border-violet-700 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+    .button-outline {
+        @apply border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+}

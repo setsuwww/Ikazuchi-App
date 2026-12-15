@@ -12,7 +12,7 @@ defineProps({
 </script>
 
 <template>
-  <section class="rounded-xs border border-violet-200 bg-violet-50/50 p-4">
+  <section class="rounded-lg border border-violet-200/40 bg-violet-50/50 p-4">
     <div class="flex items-center gap-2 text-violet-700">
       <p class="text-xs font-semibold">{{ title }}</p>
     </div>

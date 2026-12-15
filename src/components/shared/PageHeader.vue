@@ -24,7 +24,7 @@ defineProps({
 <template>
   <header class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
     <div class="flex items-center gap-3">
-      <div class="flex size-10 shrink-0 items-center justify-center rounded-sm bg-linear-to-br from-violet-700 to-purple-500 text-violet-50">
+      <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700">
         <component :is="icon" :size="21" />
       </div>
 
@@ -40,8 +40,8 @@ defineProps({
     </div>
 
     <div v-if="badge" class="flex shrink-0 items-center">
-      <span class="inline-flex items-center gap-1.5 rounded-xs border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700">
-        <span class="font-mono size-1.5 bg-emerald-500"></span>
+      <span class="font-mono inline-flex items-center gap-1.5 rounded-full border border-emerald-300/50 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700">
+        <span class="size-1.5 bg-emerald-500"></span>
         {{ badge }}
       </span>
     </div>
