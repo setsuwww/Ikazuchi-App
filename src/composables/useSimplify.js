@@ -1,4 +1,4 @@
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, triggerRef, watch } from "vue";
 import {
   cancelBatchSimplification,
   scanLocalFolder,
@@ -12,6 +12,7 @@ import {
   getFileExtension,
   getFileName,
 } from "../lib/utils/format";
+import { throttle } from "../lib/utils/timing";
 import { useBatchProcessor } from "./useBatchProcessor";
 
 export const SIMPLIFY_SUPPORTED_EXTENSIONS = [
@@ -41,8 +42,13 @@ function normalizeContent(result) {
   return "";
 }
 
+function getByteLength(text) {
+  return new Blob([text]).size;
+}
+
 export function useSimplify() {
-  const files = ref([]);
+  // shallowRef mencegah deep proxy pada object file yang berisi string source & simplified berukuran besar
+  const files = shallowRef([]);
   const activeId = ref("");
   const singleLoading = ref(false);
   const simplifyingAll = ref(false);
@@ -57,6 +63,10 @@ export function useSimplify() {
     cancelled: 0,
     sourcePath: "",
   });
+
+  const commitSimplifyProgress = throttle((snapshot) => {
+    Object.assign(simplifyProgress, snapshot);
+  }, 50);
 
   const batch = useBatchProcessor({
     mode: "simplifier",
@@ -158,58 +168,70 @@ export function useSimplify() {
     return (summarySavedBytes.value / summaryOriginalSize.value) * 100;
   });
 
-  watch(
-    batchFiles,
-    async (paths) => {
-      const pathSet = new Set(paths);
-      files.value = files.value.filter((file) => pathSet.has(file.path));
+  watch(batchFiles, async (paths) => {
+    const pathSet = new Set(paths);
+    let nextFiles = files.value.filter((file) => pathSet.has(file.path));
+    const existingPathSet = new Set(nextFiles.map((file) => file.path));
 
-      if (
-        activeId.value &&
-        !files.value.some((file) => file.id === activeId.value)
-      ) {
-        activeId.value = files.value[0]?.id ?? "";
-      }
+    if (
+      activeId.value &&
+      !nextFiles.some((file) => file.id === activeId.value)
+    ) {
+      activeId.value = nextFiles[0]?.id ?? "";
+    }
 
-      for (const path of paths) {
-        if (files.value.some((file) => file.path === path)) continue;
+    let changed = nextFiles.length !== files.value.length;
 
-        const name = getFileName(path);
-        const extension = getFileExtension(name);
-        if (!SIMPLIFY_EXTENSION_SET.has(extension)) continue;
+    for (const path of paths) {
+      if (existingPathSet.has(path)) continue;
 
-        try {
-          const rawContent = await readLocalTextFile(path);
-          if (!batchFiles.value.includes(path)) continue;
+      const name = getFileName(path);
+      const extension = getFileExtension(name);
+      if (!SIMPLIFY_EXTENSION_SET.has(extension)) continue;
 
-          const content = normalizeContent(rawContent);
-          const entry = {
-            id: crypto.randomUUID(),
-            path,
-            name,
-            extension,
-            language: LANGUAGE_LABELS[extension] ?? "javascript",
-            originalContent: content,
-            content,
-            simplifiedContent: "",
-            originalSize: new Blob([content]).size,
-            simplifiedSize: 0,
-            status: "idle",
-            error: "",
-            modified: false,
-          };
+      try {
+        const rawContent = await readLocalTextFile(path);
+        if (!batchFiles.value.includes(path)) continue;
 
-          files.value.push(entry);
-          if (!activeId.value) {
-            activeId.value = entry.id;
-          }
-        } catch (error) {
-          uiError.value = formatFileError(error);
+        const content = normalizeContent(rawContent);
+        const entry = {
+          id: crypto.randomUUID(),
+          path,
+          name,
+          extension,
+          language: LANGUAGE_LABELS[extension] ?? "javascript",
+          originalContent: content,
+          content,
+          simplifiedContent: "",
+          originalSize: getByteLength(content),
+          simplifiedSize: 0,
+          status: "idle",
+          error: "",
+          modified: false,
+        };
+
+        nextFiles = [...nextFiles, entry];
+        existingPathSet.add(path);
+        changed = true;
+
+        if (!activeId.value) {
+          activeId.value = entry.id;
         }
+      } catch (error) {
+        uiError.value = formatFileError(error);
       }
-    },
-    { deep: true },
-  );
+    }
+
+    if (changed) {
+      files.value = nextFiles;
+    }
+  });
+
+  function updateFileEntry(id, updater) {
+    files.value = files.value.map((file) =>
+      file.id === id ? { ...file, ...updater(file) } : file,
+    );
+  }
 
   function handleSelectFile(id) {
     activeId.value = id;
@@ -220,6 +242,7 @@ export function useSimplify() {
   }
 
   function handleClearAll() {
+    commitSimplifyProgress.cancel();
     batch.clearFiles();
     uiError.value = "";
     Object.assign(simplifyProgress, {
@@ -234,24 +257,28 @@ export function useSimplify() {
 
   function handleSourceChange(value) {
     if (!activeFile.value) return;
-    activeFile.value.content = value;
-    activeFile.value.originalSize = new Blob([value]).size;
-    activeFile.value.modified = value !== activeFile.value.originalContent;
+    updateFileEntry(activeFile.value.id, (file) => ({
+      content: value,
+      originalSize: getByteLength(value),
+      modified: value !== file.originalContent,
+    }));
   }
 
   function handleSimplifiedChange(value) {
     if (!activeFile.value) return;
-    activeFile.value.simplifiedContent = value;
-    activeFile.value.simplifiedSize = new Blob([value]).size;
+    updateFileEntry(activeFile.value.id, () => ({
+      simplifiedContent: value,
+      simplifiedSize: getByteLength(value),
+    }));
   }
 
   function handleResetActive() {
     if (!activeFile.value) return;
-    activeFile.value.content = activeFile.value.originalContent;
-    activeFile.value.originalSize = new Blob([
-      activeFile.value.originalContent,
-    ]).size;
-    activeFile.value.modified = false;
+    updateFileEntry(activeFile.value.id, (file) => ({
+      content: file.originalContent,
+      originalSize: getByteLength(file.originalContent),
+      modified: false,
+    }));
   }
 
   async function handleSimplifyActive() {
@@ -260,25 +287,27 @@ export function useSimplify() {
       return;
     }
 
+    const target = activeFile.value;
     singleLoading.value = true;
     uiError.value = "";
-    activeFile.value.status = "simplifying";
+    updateFileEntry(target.id, () => ({ status: "simplifying" }));
 
     try {
-      const result = await simplifyCodeCommand(
-        activeFile.value.content,
-        activeFile.value.extension,
-      );
+      const result = await simplifyCodeCommand(target.content, target.extension);
       if (!result?.success) throw new Error("Simplification failed.");
 
-      activeFile.value.simplifiedContent = result.simplifiedCode;
-      activeFile.value.simplifiedSize = new Blob([result.simplifiedCode]).size;
-      activeFile.value.status = "simplified";
-      activeFile.value.error = "";
+      updateFileEntry(target.id, () => ({
+        simplifiedContent: result.simplifiedCode,
+        simplifiedSize: getByteLength(result.simplifiedCode),
+        status: "simplified",
+        error: "",
+      }));
     } catch (error) {
       const msg = formatFileError(error);
-      activeFile.value.status = "error";
-      activeFile.value.error = msg;
+      updateFileEntry(target.id, () => ({
+        status: "error",
+        error: msg,
+      }));
       uiError.value = msg;
     } finally {
       singleLoading.value = false;
@@ -287,10 +316,11 @@ export function useSimplify() {
 
   function handleApplyActive() {
     if (!activeFile.value || !activeFile.value.simplifiedContent) return;
-    activeFile.value.content = activeFile.value.simplifiedContent;
-    activeFile.value.modified =
-      activeFile.value.content !== activeFile.value.originalContent;
-    activeFile.value.status = "applied";
+    updateFileEntry(activeFile.value.id, (file) => ({
+      content: file.simplifiedContent,
+      modified: file.simplifiedContent !== file.originalContent,
+      status: "applied",
+    }));
   }
 
   async function handleSimplifyAll() {
@@ -300,43 +330,50 @@ export function useSimplify() {
     cancelRequested.value = false;
     uiError.value = "";
 
-    Object.assign(simplifyProgress, {
+    const localProgress = {
       completed: 0,
       total: files.value.length,
       succeeded: 0,
       failed: 0,
       cancelled: 0,
       sourcePath: "",
-    });
+    };
+    Object.assign(simplifyProgress, localProgress);
 
     for (const file of files.value) {
       if (cancelRequested.value) {
-        simplifyProgress.cancelled += 1;
-        simplifyProgress.completed += 1;
+        localProgress.cancelled += 1;
+        localProgress.completed += 1;
+        commitSimplifyProgress({ ...localProgress });
         continue;
       }
 
-      simplifyProgress.sourcePath = file.path;
+      localProgress.sourcePath = file.path;
       file.status = "simplifying";
+      triggerRef(files);
+      commitSimplifyProgress({ ...localProgress });
 
       try {
         const result = await simplifyCodeCommand(file.content, file.extension);
         if (!result?.success) throw new Error("Simplification failed.");
 
         file.simplifiedContent = result.simplifiedCode;
-        file.simplifiedSize = new Blob([result.simplifiedCode]).size;
+        file.simplifiedSize = getByteLength(result.simplifiedCode);
         file.status = "simplified";
         file.error = "";
-        simplifyProgress.succeeded += 1;
+        localProgress.succeeded += 1;
       } catch (error) {
         file.status = "error";
         file.error = formatFileError(error);
-        simplifyProgress.failed += 1;
+        localProgress.failed += 1;
       }
 
-      simplifyProgress.completed += 1;
+      localProgress.completed += 1;
+      triggerRef(files);
+      commitSimplifyProgress({ ...localProgress });
     }
 
+    commitSimplifyProgress.flush();
     simplifyProgress.sourcePath = "";
     simplifyingAll.value = false;
   }
@@ -344,13 +381,15 @@ export function useSimplify() {
   function handleApplyAll() {
     if (!files.value.length || isBusy.value) return;
 
-    for (const file of files.value) {
-      if (file.simplifiedContent) {
-        file.content = file.simplifiedContent;
-        file.modified = file.content !== file.originalContent;
-        file.status = "applied";
-      }
-    }
+    files.value = files.value.map((file) => {
+      if (!file.simplifiedContent) return file;
+      return {
+        ...file,
+        content: file.simplifiedContent,
+        modified: file.simplifiedContent !== file.originalContent,
+        status: "applied",
+      };
+    });
 
     batch.startBatch();
   }
@@ -367,6 +406,10 @@ export function useSimplify() {
       await batch.cancelProcessing();
     }
   }
+
+  onBeforeUnmount(() => {
+    commitSimplifyProgress.cancel();
+  });
 
   return {
     files,

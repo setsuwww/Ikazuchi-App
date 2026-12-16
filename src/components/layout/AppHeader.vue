@@ -34,7 +34,7 @@ const searchResults = computed(() => {
   return searchablePages.filter((page) =>
     `${page.label} ${page.description} ${page.path}`
       .toLowerCase()
-      .includes(query)
+      .includes(query),
   );
 });
 
@@ -68,15 +68,22 @@ watch(searchQuery, (value) => {
         aria-label="Toggle sidebar"
         title="Toggle sidebar"
       >
-        <PanelLeft :size="17" />
+        <PanelLeft v-once :size="17" />
       </button>
 
       <div class="flex min-w-0 items-center gap-2">
-        <span class="hidden text-[13px] font-medium text-zinc-400 sm:block">
+        <span
+          v-once
+          class="hidden text-[13px] font-medium text-zinc-400 sm:block"
+        >
           Ikazuchi
         </span>
 
-        <ChevronRight :size="14" class="hidden shrink-0 text-zinc-300 sm:block" />
+        <ChevronRight
+          v-once
+          :size="14"
+          class="hidden shrink-0 text-zinc-300 sm:block"
+        />
 
         <h1 class="truncate text-[13px] font-semibold text-zinc-900">
           {{ title }}
@@ -91,7 +98,7 @@ watch(searchQuery, (value) => {
         <div
           class="flex h-9 w-9 items-center gap-2 rounded-full border border-zinc-100 bg-zinc-100 px-2.5 transition-all duration-200 focus-within:w-64 focus-within:border-violet-300 focus-within:bg-white sm:w-52.5 sm:focus-within:w-64"
         >
-          <Search :size="15" class="shrink-0 text-zinc-400" />
+          <Search v-once :size="15" class="shrink-0 text-zinc-400" />
 
           <input
             v-model="searchQuery"
@@ -104,22 +111,25 @@ watch(searchQuery, (value) => {
           />
 
           <button
-            v-if="searchQuery"
+            v-show="searchQuery"
             type="button"
             class="shrink-0 text-zinc-400 hover:text-zinc-700"
             @click="searchQuery = ''; searchFocused = false"
             aria-label="Clear search"
           >
-            <X :size="14" />
+            <X v-once :size="14" />
           </button>
         </div>
 
-        <!-- Search Results -->
+        <!-- Search Results (v-show untuk dropdown yang sering dibuka/tutup) -->
         <div
-          v-if="searchFocused && searchQuery.trim()"
+          v-show="searchFocused && searchQuery.trim()"
           class="absolute right-0 top-12 z-50 w-64 overflow-hidden rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg"
         >
-          <p class="px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+          <p
+            v-once
+            class="px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-400"
+          >
             Search results
           </p>
 
@@ -143,7 +153,7 @@ watch(searchQuery, (value) => {
           </button>
 
           <p
-            v-if="!searchResults.length"
+            v-show="!searchResults.length"
             class="px-2.5 py-4 text-center text-xs text-zinc-400"
           >
             No pages found.
@@ -151,7 +161,7 @@ watch(searchQuery, (value) => {
         </div>
       </div>
 
-      <div class="hidden h-5 w-px bg-zinc-200 sm:block" />
+      <div v-once class="hidden h-5 w-px bg-zinc-200 sm:block" />
 
       <!-- Settings -->
       <RouterLink
@@ -161,7 +171,7 @@ watch(searchQuery, (value) => {
         class="flex size-9 shrink-0 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-violet-600"
         active-class="bg-violet-50 text-violet-600"
       >
-        <Settings2 :size="18" />
+        <Settings2 v-once :size="18" />
       </RouterLink>
     </div>
   </header>

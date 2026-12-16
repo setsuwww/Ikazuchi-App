@@ -39,7 +39,9 @@ defineProps({
   <BaseCard padded shadow>
     <div class="flex items-center justify-between gap-3">
       <div>
-        <h2 class="text-sm font-semibold text-zinc-900">Processing progress</h2>
+        <h2 v-once class="text-sm font-semibold text-zinc-900">
+          Processing progress
+        </h2>
         <p class="mt-0.5 text-xs text-zinc-500">
           {{ completed }} of {{ total }} files completed
         </p>
@@ -56,7 +58,9 @@ defineProps({
           <p class="text-lg leading-tight font-semibold tabular-nums text-emerald-700">
             {{ succeeded }}
           </p>
-          <p class="text-[11px] font-medium text-emerald-600/90">Succeeded</p>
+          <p v-once class="text-[11px] font-medium text-emerald-600/90">
+            Succeeded
+          </p>
         </div>
       </div>
 
@@ -65,7 +69,9 @@ defineProps({
           <p class="text-lg leading-tight font-semibold tabular-nums text-amber-700">
             {{ cancelled }}
           </p>
-          <p class="text-[11px] font-medium text-amber-600/90">Cancelled</p>
+          <p v-once class="text-[11px] font-medium text-amber-600/90">
+            Cancelled
+          </p>
         </div>
       </div>
 
@@ -74,7 +80,7 @@ defineProps({
           <p class="text-lg leading-tight font-semibold tabular-nums text-rose-700">
             {{ failed }}
           </p>
-          <p class="text-[11px] font-medium text-rose-600/90">Failed</p>
+          <p v-once class="text-[11px] font-medium text-rose-600/90">Failed</p>
         </div>
       </div>
     </div>

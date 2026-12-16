@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
@@ -10,6 +10,7 @@ import {
   getFileExtension,
   getFileName,
 } from "../lib/utils/format";
+import { debounce, throttle } from "../lib/utils/timing";
 
 export const COMPONENT_SCAN_EXTENSIONS = [
   "html",
@@ -22,7 +23,6 @@ export const COMPONENT_SCAN_EXTENSIONS = [
 ];
 
 const COMPONENT_SCAN_EXTENSION_SET = new Set(COMPONENT_SCAN_EXTENSIONS);
-
 const MAX_FILE_SIZE_MB = 50;
 
 function countLines(content) {
@@ -31,7 +31,8 @@ function countLines(content) {
 }
 
 export function useComponentsScanner() {
-  const files = ref([]);
+  // shallowRef mencegah deep proxy pada ratusan/ribuan object hasil scan
+  const files = shallowRef([]);
   const threshold = ref(500);
   const scanning = ref(false);
   const progress = ref(0);
@@ -40,6 +41,14 @@ export function useComponentsScanner() {
 
   let unlistenDragDrop = null;
   let disposed = false;
+
+  const updateProgressThrottled = throttle((value) => {
+    progress.value = value;
+  }, 50);
+
+  const setThresholdDebounced = debounce((value) => {
+    threshold.value = value;
+  }, 120);
 
   const results = computed(() =>
     files.value.map((file) => ({
@@ -126,9 +135,12 @@ export function useComponentsScanner() {
           });
         }
 
-        progress.value = Math.round(((index + 1) / validPaths.length) * 100);
+        updateProgressThrottled(
+          Math.round(((index + 1) / validPaths.length) * 100),
+        );
       }
 
+      updateProgressThrottled.flush();
       files.value = scannedFiles;
     } catch (error) {
       errorMessage.value = formatFileError(error) || "Failed to scan files.";
@@ -216,14 +228,21 @@ export function useComponentsScanner() {
   }
 
   function clearFiles() {
+    updateProgressThrottled.cancel();
     files.value = [];
     progress.value = 0;
     errorMessage.value = "";
     sourceLabel.value = "";
   }
 
-  function setThreshold(value) {
-    threshold.value = value;
+  function setThreshold(value, immediate = false) {
+    if (immediate) {
+      setThresholdDebounced.cancel();
+      threshold.value = value;
+      return;
+    }
+
+    setThresholdDebounced(value);
   }
 
   onMounted(async () => {
@@ -250,6 +269,8 @@ export function useComponentsScanner() {
 
   onBeforeUnmount(() => {
     disposed = true;
+    updateProgressThrottled.cancel();
+    setThresholdDebounced.cancel();
     unlistenDragDrop?.();
     unlistenDragDrop = null;
   });

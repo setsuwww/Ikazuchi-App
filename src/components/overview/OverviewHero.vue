@@ -7,7 +7,7 @@ const mascotPose = ref("idle");
 
 <template>
   <div class="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-    <div class="space-y-2">
+    <div v-once class="space-y-2">
       <p class="text-xs font-semibold uppercase tracking-[0.15em] text-violet-600">
         Workspace
       </p>
@@ -23,7 +23,7 @@ const mascotPose = ref("idle");
     </div>
 
     <div class="flex items-center gap-3 self-start sm:gap-4 md:self-auto">
-      <div class="speech-bubble-enter">
+      <div v-once class="speech-bubble-enter">
         <div
           class="speech-bubble-float relative max-w-57.5 rounded-md border border-zinc-200 bg-white px-3.5 py-2.5 sm:max-w-xs"
         >

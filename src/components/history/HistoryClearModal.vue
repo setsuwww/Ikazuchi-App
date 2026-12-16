@@ -30,6 +30,7 @@ const emit = defineEmits(["cancel", "confirm"]);
   >
     <div class="flex items-start gap-3">
       <div
+        v-once
         class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600"
       >
         <Trash2 :size="19" />
@@ -37,6 +38,7 @@ const emit = defineEmits(["cancel", "confirm"]);
 
       <div>
         <h2
+          v-once
           id="clear-history-title"
           class="text-base font-semibold text-zinc-900"
         >

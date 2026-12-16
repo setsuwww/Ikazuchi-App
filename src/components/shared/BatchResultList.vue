@@ -39,6 +39,7 @@ defineProps({
       <div
         v-for="item in results"
         :key="item.sourcePath"
+        v-memo="[item.status, item.outputPath, item.error, item.optimizedSize, showSizes]"
         class="flex items-center gap-3 px-5 py-3"
       >
         <CheckCircle2

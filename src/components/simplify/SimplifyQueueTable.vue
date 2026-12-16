@@ -8,7 +8,7 @@ import {
   Trash2,
   X,
 } from "lucide-vue-next";
-import { formatFileSize } from "../../lib/tauri/filesystem.js";
+import { formatFileSize } from "../../lib/utils/format";
 
 defineProps({
   files: {
@@ -39,7 +39,9 @@ function getSavedPercent(file) {
       class="flex items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4"
     >
       <div>
-        <h2 class="text-sm font-semibold text-zinc-500">Processing queue</h2>
+        <h2 v-once class="text-sm font-semibold text-zinc-500">
+          Processing queue
+        </h2>
         <p class="mt-1 text-xs text-zinc-400">
           {{ files.length }} source files selected · Click a row to inspect in IDE
         </p>
@@ -60,6 +62,7 @@ function getSavedPercent(file) {
     <div v-if="files.length" class="max-h-80 overflow-auto">
       <table class="w-full border-collapse text-left">
         <thead
+          v-once
           class="sticky top-0 z-10 border-b border-zinc-100 bg-zinc-50 text-[11px] font-medium uppercase tracking-wide text-zinc-500"
         >
           <tr>
@@ -75,6 +78,14 @@ function getSavedPercent(file) {
           <tr
             v-for="file in files"
             :key="file.id"
+            v-memo="[
+              file.id === activeId,
+              file.status,
+              file.simplifiedSize,
+              file.originalSize,
+              file.error,
+              disabled,
+            ]"
             class="cursor-pointer transition-colors hover:bg-zinc-50/80"
             :class="file.id === activeId ? 'bg-violet-50/50' : ''"
             @click="emit('select', file.id)"
@@ -100,7 +111,7 @@ function getSavedPercent(file) {
 
             <td class="px-3 py-3">
               <span
-                class="rounded-full px-2 py-0.5 text-[10px] font-medium uppercase bg-zinc-100 text-zinc-500"
+                class="rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium uppercase text-zinc-500"
               >
                 {{ file.extension || "FILE" }}
               </span>

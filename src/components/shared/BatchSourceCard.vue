@@ -56,12 +56,13 @@ const emit = defineEmits(["browse-files", "browse-folder"]);
         class="flex min-h-44 flex-col items-center justify-center rounded-xs border border-dashed border-zinc-300 bg-zinc-50/70 px-5 py-8 text-center"
       >
         <div
+          v-once
           class="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-200/60 text-zinc-600"
         >
           <Files :size="21" />
         </div>
 
-        <p class="mt-3 text-sm font-medium text-zinc-500">
+        <p v-once class="mt-3 text-sm font-medium text-zinc-500">
           Drag and drop files or folders
         </p>
 
@@ -94,7 +95,7 @@ const emit = defineEmits(["browse-files", "browse-folder"]);
         </div>
 
         <div
-          v-if="scanning"
+          v-show="scanning"
           class="mt-4 flex items-center gap-2 text-xs text-zinc-500"
         >
           <LoaderCircle :size="14" class="animate-spin" />

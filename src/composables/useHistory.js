@@ -1,10 +1,11 @@
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import {
   clearHistory,
   deleteHistoryItem,
   getHistory,
 } from "../lib/tauri/commands";
 import { formatFileError } from "../lib/utils/format";
+import { debounce } from "../lib/utils/timing";
 
 export const HISTORY_FILTER_OPTIONS = [
   { value: "all", label: "All" },
@@ -22,7 +23,8 @@ export function formatTimeDisplay(waktu) {
 }
 
 export function useHistory() {
-  const historyItems = ref([]);
+  // shallowRef menghindari pembuatan deep reactive proxy pada ratusan/ribuan log riwayat dari Rust
+  const historyItems = shallowRef([]);
   const loading = ref(false);
   const deletingId = ref("");
   const clearing = ref(false);
@@ -30,10 +32,25 @@ export function useHistory() {
   const errorMessage = ref("");
 
   const search = ref("");
+  const debouncedQuery = ref("");
   const filter = ref("all");
 
+  // Debounce pencarian agar tidak mem-filter ulang list besar pada setiap ketukan keyboard
+  const applySearchFilter = debounce((value) => {
+    debouncedQuery.value = value.trim().toLowerCase();
+  }, 150);
+
+  watch(search, (value) => {
+    if (!value.trim()) {
+      applySearchFilter.cancel();
+      debouncedQuery.value = "";
+      return;
+    }
+    applySearchFilter(value);
+  });
+
   const filteredHistory = computed(() => {
-    const query = search.value.trim().toLowerCase();
+    const query = debouncedQuery.value;
 
     return historyItems.value.filter((item) => {
       const matchesFilter =
@@ -131,6 +148,10 @@ export function useHistory() {
 
   onMounted(() => {
     void fetchHistory();
+  });
+
+  onBeforeUnmount(() => {
+    applySearchFilter.cancel();
   });
 
   return {

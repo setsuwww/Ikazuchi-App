@@ -40,7 +40,9 @@ const widthClass = computed(() => {
 });
 
 const roundedClass = computed(() =>
-  props.rounded === "xs" ? "rounded-xs border-neutral-300" : "rounded-lg border-zinc-200",
+  props.rounded === "xs"
+    ? "rounded-xs border-neutral-300"
+    : "rounded-lg border-zinc-200",
 );
 
 function handleBackdropClick() {
@@ -60,8 +62,9 @@ function handleBackdropClick() {
       leave-from-class="opacity-100"
       leave-to-class="opacity-0"
     >
+      <!-- v-show menjaga DOM modal tetap ter-cache saat dibuka/tutup berulang -->
       <div
-        v-if="open"
+        v-show="open"
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
         @click.self="handleBackdropClick"
         @keydown.esc="emit('close')"
