@@ -89,7 +89,7 @@ onBeforeUnmount(() => {
         <div
           role="tablist"
           aria-label="Filter scanned files"
-          class="inline-flex max-w-full items-center overflow-x-auto rounded-full border border-zinc-200 bg-zinc-100/90 p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          class="inline-flex max-w-full items-center overflow-x-auto rounded-full border border-zinc-200 bg-zinc-100/90 p-0.5 scrollbar-none [&::-webkit-scrollbar]:hidden"
         >
           <button
             v-for="option in filterOptions"
@@ -97,7 +97,7 @@ onBeforeUnmount(() => {
             type="button"
             role="tab"
             :aria-selected="filter === option.value"
-            class="h-[26px] shrink-0 rounded-full px-3 text-[11px] font-medium transition-all"
+            class="h-6.5 shrink-0 rounded-full px-3 text-[11px] font-medium transition-all"
             :class="
               filter === option.value
                 ? 'bg-white text-violet-700 shadow-xs'
@@ -113,7 +113,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="filteredFiles.length"
-      class="max-h-[460px] divide-y divide-zinc-100 overflow-y-auto"
+      class="max-h-115 divide-y divide-zinc-100 overflow-y-auto"
     >
       <ScannerFileRow
         v-for="file in filteredFiles"

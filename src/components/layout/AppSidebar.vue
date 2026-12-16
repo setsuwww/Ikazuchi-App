@@ -70,7 +70,7 @@ const navigation = [
   <aside
     :class="[
       'relative flex h-screen shrink-0 flex-col border-r border-zinc-200 bg-white transition-[width] duration-200 ease-in-out',
-      collapsed ? 'w-[72px]' : 'w-[248px]',
+      collapsed ? 'w-18' : 'w-62',
     ]"
   >
     <!-- Brand -->
