@@ -46,7 +46,7 @@ pub fn apply_replacements(content: &str, mut replacements: Vec<SourceReplacement
         return content.to_string();
     }
 
-    replacements.sort_unstable_by(|a, b| b.start.cmp(&a.start));
+    replacements.sort_unstable_by_key(|a| std::cmp::Reverse(a.start));
 
     let mut output = content.to_string();
     for replacement in replacements {

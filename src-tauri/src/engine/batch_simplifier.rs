@@ -1,31 +1,23 @@
 use std::sync::atomic::AtomicBool;
 
 use crate::engine::{
-    batch_processor::{BatchProcessOutput, process_files_with_progress},
+    batch_processor::{BatchConfig, BatchProcessOutput, process_files_with_progress},
     error::AppError,
     simplify::simplify,
 };
 
 pub use crate::engine::batch_processor::{BatchFileResult, BatchOptimizationResult};
 
-pub fn simplify_files_with_progress<F>(
-    paths: &[String],
-    output_dir: Option<&str>,
-    source_root: Option<&str>,
-    output_mode: &str,
-    max_size_mb: u64,
+pub fn simplify_files_with_progress<P>(
+    config: &BatchConfig<'_>,
     cancellation: &AtomicBool,
-    on_progress: F,
+    on_progress: P,
 ) -> Result<BatchOptimizationResult, AppError>
 where
-    F: FnMut(usize, usize, &BatchFileResult),
+    P: FnMut(usize, usize, &BatchFileResult),
 {
     process_files_with_progress(
-        paths,
-        output_dir,
-        source_root,
-        output_mode,
-        max_size_mb,
+        config,
         cancellation,
         |content, extension| {
             let result = simplify(content, extension)?;
@@ -63,16 +55,15 @@ mod tests {
         source_root: Option<&str>,
         mode: &str,
     ) -> BatchOptimizationResult {
-        simplify_files_with_progress(
+        let config = BatchConfig {
             paths,
             output_dir,
             source_root,
-            mode,
-            50,
-            &AtomicBool::new(false),
-            |_, _, _| {},
-        )
-        .unwrap()
+            output_mode: mode,
+            max_size_mb: 50,
+        };
+
+        simplify_files_with_progress(&config, &AtomicBool::new(false), |_, _, _| {}).unwrap()
     }
 
     #[test]
@@ -87,8 +78,8 @@ mod tests {
 
         fs::write(
             &js,
-                "function check() { let value = true; if (value === true) { return true; } return false; }",
-            ).unwrap();
+            "function check() { let value = true; if (value === true) { return true; } return false; }",
+        ).unwrap();
         fs::write(&ts, "let value: boolean = true;").unwrap();
         fs::write(&jsx, "const element = <div>Hello</div>;").unwrap();
 
@@ -249,12 +240,16 @@ mod tests {
 
         let mut progress = Vec::new();
 
+        let config = BatchConfig {
+            paths: &paths,
+            output_dir: None,
+            source_root: None,
+            output_mode: "overwrite_source",
+            max_size_mb: 50,
+        };
+
         let result = simplify_files_with_progress(
-            &paths,
-            None,
-            None,
-            "overwrite_source",
-            50,
+            &config,
             &AtomicBool::new(false),
             |completed, total, item| {
                 progress.push((completed, total, item.status.clone()));

@@ -344,26 +344,28 @@ impl<'s> SimplifyVisitor<'s> {
 
     // Phase 3: simplify empty blocks only in if branches.
     fn add_empty_if_blocks(&mut self, statement: &IfStatement<'_>) {
-        if let Statement::BlockStatement(block) = &statement.consequent {
-            if block.body.is_empty() && !self.has_comments(block.span.start, block.span.end) {
-                self.push_edit(
-                    block.span.start,
-                    block.span.end,
-                    ";".into(),
-                    "Simplified empty if block",
-                );
-            }
+        if let Statement::BlockStatement(block) = &statement.consequent
+            && block.body.is_empty()
+            && !self.has_comments(block.span.start, block.span.end)
+        {
+            self.push_edit(
+                block.span.start,
+                block.span.end,
+                ";".into(),
+                "Simplified empty if block",
+            );
         }
 
-        if let Some(Statement::BlockStatement(block)) = &statement.alternate {
-            if block.body.is_empty() && !self.has_comments(block.span.start, block.span.end) {
-                self.push_edit(
-                    block.span.start,
-                    block.span.end,
-                    ";".into(),
-                    "Simplified empty else block",
-                );
-            }
+        if let Some(Statement::BlockStatement(block)) = &statement.alternate
+            && block.body.is_empty()
+            && !self.has_comments(block.span.start, block.span.end)
+        {
+            self.push_edit(
+                block.span.start,
+                block.span.end,
+                ";".into(),
+                "Simplified empty else block",
+            );
         }
     }
 
@@ -490,10 +492,10 @@ impl<'a> VisitMut<'a> for SimplifyVisitor<'_> {
 
         self.visit_statement(&mut statement.consequent);
 
-        if let Some(alternate) = &mut statement.alternate {
-            if !matches!(alternate, Statement::IfStatement(_)) {
-                self.visit_statement(alternate);
-            }
+        if let Some(alternate) = &mut statement.alternate
+            && !matches!(alternate, Statement::IfStatement(_))
+        {
+            self.visit_statement(alternate);
         }
     }
 
@@ -554,7 +556,7 @@ pub fn apply(
         .filter_map(|(edit, keep)| keep.then_some(edit))
         .collect();
 
-    safe_edits.sort_unstable_by(|a, b| b.start.cmp(&a.start));
+    safe_edits.sort_unstable_by_key(|a| std::cmp::Reverse(a.start));
 
     let mut output = source.to_string();
     let mut transformations = Vec::with_capacity(safe_edits.len());
