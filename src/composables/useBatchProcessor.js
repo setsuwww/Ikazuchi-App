@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted } from "vue";
+import { computed, markRaw, onBeforeUnmount, onMounted } from "vue";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { listen } from "@tauri-apps/api/event";
@@ -13,6 +13,7 @@ import {
   getFolderOutputPath,
   getParentPath,
 } from "../lib/utils/format";
+import { throttle } from "../lib/utils/timing";
 
 function createBatchId() {
   return crypto.randomUUID();
@@ -293,7 +294,7 @@ export function useBatchProcessor(options) {
     state.showConfirmModal = false;
   }
 
-  function handleProgress(payload) {
+  function commitProgress(payload) {
     if (!payload || payload.batchId !== state.batchId) return;
 
     state.batchProgress = {
@@ -308,6 +309,9 @@ export function useBatchProcessor(options) {
       error: payload.error ?? null,
     };
   }
+
+  // Throttle event progress dari Rust (maks ~16fps) agar UI tidak re-render berlebihan pada batch besar
+  const handleProgress = throttle(commitProgress, 60);
 
   async function setupProgressListener() {
     const unlisten = await listen(progressEvent, (event) =>
@@ -369,7 +373,8 @@ export function useBatchProcessor(options) {
       const maxSizeMb = await getMaxSizeMb();
 
       if (state.files.length === 1 && previewFile) {
-        state.previewResult = await previewFile(state.files[0], maxSizeMb);
+        const preview = await previewFile(state.files[0], maxSizeMb);
+        state.previewResult = preview ? markRaw(preview) : null;
       }
 
       const result = await runBatch({
@@ -381,7 +386,8 @@ export function useBatchProcessor(options) {
         maxSizeMb,
       });
 
-      state.batchResult = result;
+      handleProgress.cancel();
+      state.batchResult = result ? markRaw(result) : null;
 
       const succeeded = result.succeeded ?? 0;
       const failed = result.failed ?? 0;
@@ -435,6 +441,7 @@ export function useBatchProcessor(options) {
 
   onBeforeUnmount(() => {
     disposed = true;
+    handleProgress.cancel();
     unlistenProgress?.();
     unlistenDrop?.();
     unlistenProgress = null;

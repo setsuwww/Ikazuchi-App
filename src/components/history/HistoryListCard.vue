@@ -77,6 +77,7 @@ const emit = defineEmits([
       <HistoryEntryCard
         v-for="item in items"
         :key="item.id"
+        v-memo="[item.id, deletingId === item.id]"
         :item="item"
         :deleting="deletingId === item.id"
         @delete="emit('delete', $event)"

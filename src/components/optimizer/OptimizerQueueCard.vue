@@ -24,7 +24,9 @@ const emit = defineEmits(["remove", "clear"]);
   <BaseCard overflow-hidden>
     <template #header>
       <div>
-        <h2 class="text-sm font-semibold text-zinc-500">Processing queue</h2>
+        <h2 v-once class="text-sm font-semibold text-zinc-500">
+          Processing queue
+        </h2>
         <p class="mt-1 text-xs text-zinc-400">
           {{ files.length }} source files selected
         </p>
@@ -53,6 +55,7 @@ const emit = defineEmits(["remove", "clear"]);
       <div
         v-for="file in files"
         :key="file"
+        v-memo="[file, disabled]"
         class="flex items-center gap-3 px-5 py-3"
       >
         <div

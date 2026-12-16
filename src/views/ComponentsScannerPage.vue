@@ -85,7 +85,7 @@ const {
         <ScannerThresholdPanel
           :threshold="threshold"
           :disabled="scanning"
-          @update:threshold="setThreshold"
+          @update:threshold="(value, immediate) => setThreshold(value, immediate)"
         />
 
         <ScannerTipCard />

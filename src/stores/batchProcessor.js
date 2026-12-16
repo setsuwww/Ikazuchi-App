@@ -1,3 +1,4 @@
+import { shallowRef } from "vue";
 import { defineStore } from "pinia";
 
 function createBatchProgress() {
@@ -16,7 +17,8 @@ function createBatchProgress() {
 
 function createBatchState() {
   return {
-    files: [],
+    // shallowRef mencegah Vue membuat reactive proxy mendalam untuk ribuan path & hasil batch
+    files: shallowRef([]),
     sourceRoot: "",
     outputDir: "",
     processing: false,
@@ -26,8 +28,8 @@ function createBatchState() {
     successMessage: "",
     batchId: "",
     batchProgress: createBatchProgress(),
-    batchResult: null,
-    previewResult: null,
+    batchResult: shallowRef(null),
+    previewResult: shallowRef(null),
     showConfirmModal: false,
   };
 }

@@ -27,7 +27,7 @@ const quickActions = [
 </script>
 
 <template>
-  <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+  <div v-once class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
     <button
       v-for="action in quickActions"
       :key="action.title"

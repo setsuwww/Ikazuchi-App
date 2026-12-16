@@ -51,6 +51,7 @@ const emit = defineEmits(["cancel", "confirm"]);
   >
     <div class="mb-5 flex items-start gap-3">
       <div
+        v-once
         class="flex size-10 shrink-0 items-center justify-center rounded-xs bg-amber-50 text-amber-600"
       >
         <FolderOpen :size="20" />
@@ -72,6 +73,7 @@ const emit = defineEmits(["cancel", "confirm"]);
     <div class="space-y-4">
       <div class="rounded-xs border border-neutral-200 bg-neutral-50 p-3">
         <p
+          v-once
           class="mb-2 text-xs font-medium uppercase tracking-wide text-neutral-500"
         >
           Operation details
@@ -79,14 +81,14 @@ const emit = defineEmits(["cancel", "confirm"]);
 
         <div class="space-y-3 text-sm">
           <div class="flex items-start justify-between gap-4">
-            <span class="shrink-0 text-neutral-500">Files</span>
+            <span v-once class="shrink-0 text-neutral-500">Files</span>
             <span class="text-right font-medium text-neutral-900">
               {{ fileCount }} file(s)
             </span>
           </div>
 
           <div class="flex items-start justify-between gap-4">
-            <span class="shrink-0 text-neutral-500">Output mode</span>
+            <span v-once class="shrink-0 text-neutral-500">Output mode</span>
             <span class="text-right font-medium text-neutral-900">
               {{
                 sourceRoot ? "Preserve folder structure" : "Output directory"
@@ -95,7 +97,7 @@ const emit = defineEmits(["cancel", "confirm"]);
           </div>
 
           <div v-if="outputDir" class="border-t border-neutral-200 pt-3">
-            <p class="mb-1 text-xs text-neutral-500">Output location</p>
+            <p v-once class="mb-1 text-xs text-neutral-500">Output location</p>
             <p class="break-all font-mono text-xs text-neutral-800">
               {{ outputDir }}
             </p>
@@ -103,7 +105,10 @@ const emit = defineEmits(["cancel", "confirm"]);
         </div>
       </div>
 
-      <div class="flex gap-3 rounded-xs border border-amber-200 bg-amber-50 p-3">
+      <div
+        v-once
+        class="flex gap-3 rounded-xs border border-amber-200 bg-amber-50 p-3"
+      >
         <CircleAlert :size="18" class="mt-0.5 shrink-0 text-amber-600" />
 
         <div class="text-xs leading-relaxed text-amber-800">

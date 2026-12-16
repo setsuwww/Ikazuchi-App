@@ -24,7 +24,7 @@ const emit = defineEmits(["cancel", "confirm"]);
     labelled-by="restore-settings-title"
     @close="emit('cancel')"
   >
-    <div class="flex items-start gap-3">
+    <div v-once class="flex items-start gap-3">
       <div
         class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600"
       >

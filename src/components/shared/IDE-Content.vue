@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { EditorState, Compartment } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor, rectangularSelection, crosshairCursor, highlightSpecialChars, placeholder as editorPlaceholder } from "@codemirror/view";
 import { defaultHighlightStyle, syntaxHighlighting, bracketMatching, indentOnInput, foldGutter, foldKeymap } from "@codemirror/language";
@@ -11,6 +11,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { html } from "@codemirror/lang-html";
 import { css } from "@codemirror/lang-css";
 import { json } from "@codemirror/lang-json";
+import { debounce } from "../../lib/utils/timing";
 
 const props = defineProps({
   modelValue: {
@@ -50,12 +51,12 @@ const emit = defineEmits([
 ]);
 
 const editorElement = ref(null);
-const editorView = ref(null);
+// shallowRef mencegah Vue membungkus instance internal CodeMirror EditorView ke dalam deep Proxy
+const editorView = shallowRef(null);
 
 const languageCompartment = new Compartment();
 const editableCompartment = new Compartment();
 const wrappingCompartment = new Compartment();
-
 const tabSizeCompartment = new Compartment();
 
 const supportedLanguages = [
@@ -74,6 +75,12 @@ const supportedLanguages = [
 const currentLanguage = computed(() => {
   return props.language.toLowerCase();
 });
+
+// Debounce sinkronisasi teks ke Vue parent agar pengetikan cepat di file besar tetap halus
+const emitDocumentChange = debounce((value) => {
+  emit("update:modelValue", value);
+  emit("change", value);
+}, 90);
 
 function getLanguageExtension(language) {
   switch (language.toLowerCase()) {
@@ -106,8 +113,6 @@ function getLanguageExtension(language) {
     case "json":
       return json();
 
-    // Temporary fallback until dedicated Vue/Astro/Svelte
-    // CodeMirror language extensions are integrated.
     case "vue":
     case "astro":
     case "svelte":
@@ -258,11 +263,7 @@ function createEditor() {
 
       EditorView.updateListener.of((update) => {
         if (!update.docChanged) return;
-
-        const value = update.state.doc.toString();
-
-        emit("update:modelValue", value);
-        emit("change", value);
+        emitDocumentChange(update.state.doc.toString());
       }),
     ],
   });
@@ -291,6 +292,7 @@ function setValue(value) {
 
   if (currentValue === value) return;
 
+  emitDocumentChange.cancel();
   view.dispatch({
     changes: {
       from: 0,
@@ -372,6 +374,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  emitDocumentChange.cancel();
   editorView.value?.destroy();
   editorView.value = null;
 });

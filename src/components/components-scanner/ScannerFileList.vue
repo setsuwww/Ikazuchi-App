@@ -1,7 +1,8 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { Search, FileSearch } from "lucide-vue-next";
 import ScannerFileRow from "./ScannerFileRow.vue";
+import { debounce } from "../../lib/utils/timing";
 
 const props = defineProps({
   files: { type: Array, default: () => [] },
@@ -11,6 +12,7 @@ const props = defineProps({
 const emit = defineEmits(["remove"]);
 
 const search = ref("");
+const debouncedQuery = ref("");
 const filter = ref("all");
 
 const filterOptions = [
@@ -20,8 +22,22 @@ const filterOptions = [
   { value: "failed", label: "Failed" },
 ];
 
+// Debounce pencarian agar daftar file besar tidak difilter ulang di setiap keystroke
+const updateSearchQuery = debounce((value) => {
+  debouncedQuery.value = value.trim().toLowerCase();
+}, 150);
+
+watch(search, (value) => {
+  if (!value.trim()) {
+    updateSearchQuery.cancel();
+    debouncedQuery.value = "";
+    return;
+  }
+  updateSearchQuery(value);
+});
+
 const filteredFiles = computed(() => {
-  const query = search.value.trim().toLowerCase();
+  const query = debouncedQuery.value;
 
   return props.files.filter((file) => {
     const matchesSearch =
@@ -35,6 +51,10 @@ const filteredFiles = computed(() => {
     return matchesSearch && matchesFilter;
   });
 });
+
+onBeforeUnmount(() => {
+  updateSearchQuery.cancel();
+});
 </script>
 
 <template>
@@ -43,7 +63,9 @@ const filteredFiles = computed(() => {
       class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-5 py-4"
     >
       <div>
-        <h2 class="text-sm font-semibold text-zinc-900">Scanned files</h2>
+        <h2 v-once class="text-sm font-semibold text-zinc-900">
+          Scanned files
+        </h2>
         <p class="mt-1 text-xs text-zinc-500">
           {{ filteredFiles.length }} of {{ files.length }} files shown
         </p>
@@ -52,6 +74,7 @@ const filteredFiles = computed(() => {
       <div class="flex flex-wrap items-center gap-2">
         <div class="relative">
           <Search
+            v-once
             :size="14"
             class="absolute top-1/2 left-3 -translate-y-1/2 text-zinc-400"
           />
@@ -63,7 +86,6 @@ const filteredFiles = computed(() => {
           />
         </div>
 
-        <!-- Unified Segmented Pill Filter -->
         <div
           role="tablist"
           aria-label="Filter scanned files"
@@ -96,6 +118,7 @@ const filteredFiles = computed(() => {
       <ScannerFileRow
         v-for="file in filteredFiles"
         :key="file.id"
+        v-memo="[file.id, file.status, file.lineCount, threshold]"
         :file="file"
         :threshold="threshold"
         @remove="emit('remove', $event)"
@@ -106,9 +129,11 @@ const filteredFiles = computed(() => {
       v-else
       class="flex min-h-48 flex-col items-center justify-center px-6 text-center"
     >
-      <FileSearch :size="24" class="text-zinc-300" />
-      <p class="mt-3 text-xs font-medium text-zinc-600">No matching files</p>
-      <p class="mt-1 text-xs text-zinc-400">
+      <FileSearch v-once :size="24" class="text-zinc-300" />
+      <p v-once class="mt-3 text-xs font-medium text-zinc-600">
+        No matching files
+      </p>
+      <p v-once class="mt-1 text-xs text-zinc-400">
         Try another search keyword or change the selected filter.
       </p>
     </div>
