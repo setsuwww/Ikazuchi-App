@@ -44,11 +44,16 @@ export function scanLocalFolder(path) {
   return invoke("scan_local_folder", { path });
 }
 
-export function simplifyCode({ code, extension }) {
-  return invoke("simplify_code", {
-    code,
-    extension,
-  });
+export function simplifyCodeCommand(code, extension) {
+  if (typeof code !== "string" || !code.trim()) {
+    return Promise.reject(new Error("Source code is required."));
+  }
+
+  if (!extension) {
+    return Promise.reject(new Error("File extension is required."));
+  }
+
+  return invoke("simplify_code", { code, extension });
 }
 
 export function startBatchOptimization({
@@ -112,6 +117,7 @@ export async function addHistory(payload) {
     const savedBytes = beforeSize - afterSize;
     const savedPercentage =
       beforeSize > 0 ? (savedBytes / beforeSize) * 100 : 0;
+
     const entry = {
       id: `his-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       operation: payload?.operation ?? "optimize",
@@ -128,6 +134,7 @@ export async function addHistory(payload) {
         detik: now.getSeconds(),
       },
     };
+
     writeBrowserHistory([entry, ...entries].slice(0, 500));
     return entry;
   }

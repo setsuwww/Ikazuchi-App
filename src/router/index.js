@@ -1,4 +1,3 @@
-
 import { createRouter, createWebHashHistory } from "vue-router";
 
 const routes = [
@@ -10,49 +9,37 @@ const routes = [
     path: "/overview",
     name: "overview",
     component: () => import("../views/OverviewPage.vue"),
-    meta: {
-      title: "Overview",
-    },
+    meta: { title: "Overview" },
   },
   {
     path: "/optimizer",
     name: "optimizer",
     component: () => import("../views/OptimizerPage.vue"),
-    meta: {
-      title: "Optimizer",
-    },
+    meta: { title: "Optimizer" },
   },
   {
     path: "/simplify",
     name: "simplify",
     component: () => import("../views/SimplifyPage.vue"),
-    meta: {
-      title: "Simplify",
-    },
+    meta: { title: "Simplify" },
   },
   {
     path: "/components",
     name: "components",
     component: () => import("../views/ComponentsScannerPage.vue"),
-    meta: {
-      title: "Components",
-    },
+    meta: { title: "Components" },
   },
   {
     path: "/history",
     name: "history",
     component: () => import("../views/HistoryPage.vue"),
-    meta: {
-      title: "History",
-    },
+    meta: { title: "History" },
   },
   {
     path: "/settings",
     name: "settings",
     component: () => import("../views/SettingsPage.vue"),
-    meta: {
-      title: "Settings",
-    },
+    meta: { title: "Settings" },
   },
   {
     path: "/:pathMatch(.*)*",
