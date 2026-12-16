@@ -41,13 +41,6 @@ PHASE 07 — CODE SIMPLIFIER
   Safe code transformations
   Simplification report
 
-PHASE 08 — CODE COMPARISON
-  Diff engine
-  Side-by-side viewer
-  Inline highlighting
-  Before/after statistics
-  Copy and save output
-
 PHASE 09 — OPTIMIZER INTEGRATION
   Unified optimization workflow
   Minify + Simplify pipeline

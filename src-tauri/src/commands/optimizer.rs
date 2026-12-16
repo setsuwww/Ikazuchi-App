@@ -15,6 +15,7 @@ use crate::engine::{
     error::AppError,
     file_reader::read_text_file,
     folder_scanner::scan_folder,
+    history::record_batch_from_paths, // <-- TAMBAHKAN INI
     optimizer::{optimize, result::OptimizationResult},
 };
 
@@ -107,6 +108,7 @@ pub async fn scan_local_folder(path: String) -> Result<Vec<String>, AppError> {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn start_batch_optimization(
     app: AppHandle,
     state: State<'_, BatchTaskState>,
@@ -209,6 +211,7 @@ pub fn cancel_batch_optimization(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn start_batch_simplification(
     app: AppHandle,
     state: State<'_, BatchTaskState>,
@@ -252,7 +255,7 @@ pub async fn start_batch_simplification(
     let task_result = tauri::async_runtime::spawn_blocking(move || {
         let mut progress_results: Vec<BatchFileResult> = Vec::new();
 
-        simplify_files_with_progress(
+        let batch_res = simplify_files_with_progress(
             &paths,
             output_dir.as_deref(),
             source_root.as_deref(),
@@ -272,7 +275,23 @@ pub async fn start_batch_simplification(
 
                 let _ = task_app.emit("batch-simplification-progress", event);
             },
-        )
+        );
+
+        let successful_pairs: Vec<(String, String)> = progress_results
+            .iter()
+            .filter(|item| item.status == "success")
+            .filter_map(|item| {
+                item.output_path
+                    .as_ref()
+                    .map(|out| (item.source_path.clone(), out.clone()))
+            })
+            .collect();
+
+        if !successful_pairs.is_empty() {
+            let _ = record_batch_from_paths(&task_app, "simplify", &successful_pairs);
+        }
+
+        batch_res
     })
     .await;
 

@@ -62,3 +62,19 @@ export function startBatchSimplification({
 export function cancelBatchSimplification(batchId) {
   return invoke("cancel_batch_simplification", { batchId });
 }
+
+export function getHistory() {
+  return invoke("get_history");
+}
+
+export function addHistory(payload) {
+  return invoke("add_history", { payload });
+}
+
+export function deleteHistoryItem(id) {
+  return invoke("delete_history_item", { id });
+}
+
+export function clearHistory() {
+  return invoke("clear_history");
+}

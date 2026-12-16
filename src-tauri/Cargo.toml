@@ -1,5 +1,5 @@
 [package]
-name = "ikazuchi-desktop"
+name = "ikazuchi"
 version = "0.1.0"
 description = "A Tauri App"
 authors = ["you"]
@@ -36,6 +36,7 @@ tree-sitter-astro-next = "0.1.1"
 tree-sitter-svelte-ng = "1.0.2"
 
 tempfile = "3"
+chrono = "0.4"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

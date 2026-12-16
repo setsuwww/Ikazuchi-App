@@ -1,257 +1,358 @@
 @import "tailwindcss";
 
 /* =========================================
-   GLOBAL APPEARANCE
+   1. GLOBAL APPEARANCE & THEME TOKENS
 ========================================= */
 
 :root {
-  color-scheme: light;
+    color-scheme: light;
 
-  --app-accent: #7c3aed;
-  --app-accent-hover: #6d28d9;
-  --app-accent-soft: #f5f3ff;
+    --app-bg: #fafafa;
+    --app-surface: #ffffff;
+    --app-surface-muted: #f4f4f5;
 
-  --app-bg: #fafafa;
-  --app-surface: #ffffff;
-  --app-surface-muted: #f4f4f5;
+    --app-text: #18181b;
+    --app-text-muted: #71717a;
+    --app-border: #e4e4e7;
 
-  --app-text: #18181b;
-  --app-text-muted: #71717a;
+    --app-radius-sm: 6px;
+    --app-radius-md: 8px;
+    --app-radius-lg: 12px;
 
-  --app-border: #e4e4e7;
+    /* Default Accent Scale (Violet - Light) */
+    --color-violet-50: #f5f3ff;
+    --color-violet-100: #ede9fe;
+    --color-violet-200: #ddd6fe;
+    --color-violet-300: #c4b5fd;
+    --color-violet-400: #a78bfa;
+    --color-violet-500: #8b5cf6;
+    --color-violet-600: #7c3aed;
+    --color-violet-700: #6d28d9;
+    --color-violet-800: #5b21b6;
+    --color-violet-900: #4c1d95;
+    --color-violet-950: #2e1065;
 
-  --app-radius-sm: 6px;
-  --app-radius-md: 8px;
-  --app-radius-lg: 12px;
+    --app-accent: var(--color-violet-600);
+    --app-accent-hover: var(--color-violet-700);
+    --app-accent-soft: var(--color-violet-50);
 }
-
-/* Accent: Violet */
-:root[data-accent="violet"] {
-  --app-accent: #7c3aed;
-  --app-accent-hover: #6d28d9;
-  --app-accent-soft: #f5f3ff;
-}
-
-/* Accent: Sky */
-:root[data-accent="sky"] {
-  --app-accent: #0284c7;
-  --app-accent-hover: #0369a1;
-  --app-accent-soft: #f0f9ff;
-}
-
-/* Theme: Dark */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-
-  --app-bg: #09090b;
-  --app-surface: #18181b;
-  --app-surface-muted: #27272a;
-
-  --app-text: #fafafa;
-  --app-text-muted: #a1a1aa;
-
-  --app-border: #3f3f46;
-}
-
-/* Radius: Sharp */
-:root[data-radius="sharp"] {
-  --app-radius-sm: 2px;
-  --app-radius-md: 3px;
-  --app-radius-lg: 5px;
-}
-
-/* Radius: Soft */
-:root[data-radius="soft"] {
-  --app-radius-sm: 6px;
-  --app-radius-md: 10px;
-  --app-radius-lg: 16px;
-}
-
 
 /* =========================================
-   LEGACY TAILWIND COMPATIBILITY
+   2. DYNAMIC ACCENTS (bg-violet-* === sky / rose / emerald)
 ========================================= */
 
-:root[data-theme="dark"] body {
-  background-color: var(--app-bg);
-  color: var(--app-text);
+:root[data-accent="sky"] {
+    --color-violet-50: #f0f9ff;
+    --color-violet-100: #e0f2fe;
+    --color-violet-200: #bae6fd;
+    --color-violet-300: #7dd3fc;
+    --color-violet-400: #38bdf8;
+    --color-violet-500: #0ea5e9;
+    --color-violet-600: #0284c7;
+    --color-violet-700: #0369a1;
+    --color-violet-800: #075985;
+    --color-violet-900: #0c4a6e;
+    --color-violet-950: #082f49;
 }
+
+:root[data-accent="rose"] {
+    --color-violet-50: #fff1f2;
+    --color-violet-100: #ffe4e6;
+    --color-violet-200: #fecdd3;
+    --color-violet-300: #fda4af;
+    --color-violet-400: #fb7185;
+    --color-violet-500: #f43f5e;
+    --color-violet-600: #e11d48;
+    --color-violet-700: #be123c;
+    --color-violet-800: #9f1239;
+    --color-violet-900: #881337;
+    --color-violet-950: #4c0519;
+}
+
+:root[data-accent="emerald"] {
+    --color-violet-50: #ecfdf5;
+    --color-violet-100: #d1fae5;
+    --color-violet-200: #a7f3d0;
+    --color-violet-300: #6ee7b7;
+    --color-violet-400: #34d399;
+    --color-violet-500: #10b981;
+    --color-violet-600: #059669;
+    --color-violet-700: #047857;
+    --color-violet-800: #065f46;
+    --color-violet-900: #064e3b;
+    --color-violet-950: #022c22;
+}
+
+/* =========================================
+   3. DARK THEME + AUTO ADAPTIVE SEMANTIC COLORS
+========================================= */
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --app-bg: #09090b;
+    --app-surface: #18181b;
+    --app-surface-muted: #27272a;
+
+    --app-text: #fafafa;
+    --app-text-muted: #a1a1aa;
+    --app-border: #3f3f46;
+
+    --color-zinc-50: #111114;
+    --color-zinc-100: #27272a;
+    --color-zinc-200: #3f3f46;
+    --color-zinc-300: #52525b;
+    --color-zinc-400: #a1a1aa;
+    --color-zinc-500: #a1a1aa;
+    --color-zinc-600: #d4d4d8;
+    --color-zinc-700: #e4e4e7;
+    --color-zinc-800: #f4f4f5;
+    --color-zinc-900: #fafafa;
+    --color-zinc-950: #ffffff;
+
+    /* Accent di Dark Mode (50-200 jadi dark tint, 700-800 jadi teks terang) */
+    --color-violet-50: color-mix(in srgb, var(--color-violet-500) 14%, #18181b);
+    --color-violet-100: color-mix(
+        in srgb,
+        var(--color-violet-500) 22%,
+        #18181b
+    );
+    --color-violet-200: color-mix(
+        in srgb,
+        var(--color-violet-500) 35%,
+        #18181b
+    );
+    --color-violet-700: var(--color-violet-300);
+    --color-violet-800: var(--color-violet-200);
+
+    /* Red */
+    --color-red-50: #2a1417;
+    --color-red-100: #3b181d;
+    --color-red-200: #5f2128;
+    --color-red-600: #f87171;
+    --color-red-700: #fca5a5;
+    --color-red-800: #fecaca;
+
+    /* Rose */
+    --color-rose-50: #2a131a;
+    --color-rose-100: #3d1723;
+    --color-rose-200: #632135;
+    --color-rose-600: #fb7185;
+    --color-rose-700: #fda4af;
+    --color-rose-800: #fecdd3;
+
+    /* Amber */
+    --color-amber-50: #291e0f;
+    --color-amber-100: #3a2912;
+    --color-amber-200: #5c3f18;
+    --color-amber-600: #fbbf24;
+    --color-amber-700: #fcd34d;
+    --color-amber-800: #fde68a;
+
+    /* Lime */
+    --color-lime-50: #1b2812;
+    --color-lime-100: #253816;
+    --color-lime-200: #3c591f;
+    --color-lime-600: #a3e635;
+    --color-lime-700: #bef264;
+    --color-lime-800: #d9f99d;
+
+    /* Emerald */
+    --color-emerald-50: #11261f;
+    --color-emerald-100: #16362b;
+    --color-emerald-200: #1f5442;
+    --color-emerald-600: #34d399;
+    --color-emerald-700: #6ee7b7;
+    --color-emerald-800: #a7f3d0;
+}
+
+/* Radius presets */
+:root[data-radius="sharp"] {
+    --app-radius-sm: 2px;
+    --app-radius-md: 3px;
+    --app-radius-lg: 5px;
+}
+
+:root[data-radius="soft"] {
+    --app-radius-sm: 6px;
+    --app-radius-md: 10px;
+    --app-radius-lg: 16px;
+}
+
+/* =========================================
+   4. LEGACY SURFACE & RADIUS COMPATIBILITY
+========================================= */
 
 :root[data-theme="dark"] .bg-white {
-  background-color: var(--app-surface);
+    background-color: var(--app-surface);
 }
 
-:root[data-theme="dark"] .bg-zinc-50 {
-  background-color: var(--app-bg);
+:root[data-theme="dark"] .bg-zinc-50,
+:root[data-theme="dark"] .bg-zinc-50\/70 {
+    background-color: var(--app-bg);
 }
 
-:root[data-theme="dark"] .bg-zinc-100 {
-  background-color: var(--app-surface-muted);
+:root[data-theme="dark"] .bg-zinc-100,
+:root[data-theme="dark"] .bg-zinc-100\/90 {
+    background-color: var(--app-surface-muted);
 }
 
 :root[data-theme="dark"] .border-zinc-100,
-:root[data-theme="dark"] .border-zinc-200 {
-  border-color: var(--app-border);
+:root[data-theme="dark"] .border-zinc-200,
+:root[data-theme="dark"] .border-zinc-300 {
+    border-color: var(--app-border);
 }
 
 :root[data-theme="dark"] .text-zinc-900,
 :root[data-theme="dark"] .text-zinc-800,
 :root[data-theme="dark"] .text-zinc-700 {
-  color: var(--app-text);
+    color: var(--app-text);
 }
 
 :root[data-theme="dark"] .text-zinc-500,
 :root[data-theme="dark"] .text-zinc-400 {
-  color: var(--app-text-muted);
+    color: var(--app-text-muted);
 }
 
-/* Global accent */
-.text-violet-600 {
-  color: var(--app-accent);
-}
-
-.text-violet-700 {
-  color: var(--app-accent);
-}
-
-.bg-violet-600 {
-  background-color: var(--app-accent);
-}
-
-.hover\:bg-violet-700:hover {
-  background-color: var(--app-accent-hover);
-}
-
-.border-violet-500 {
-  border-color: var(--app-accent);
-}
-
-/* Global corner style */
 .rounded-md {
-  border-radius: var(--app-radius-sm);
+    border-radius: var(--app-radius-sm);
 }
 
 .rounded-lg {
-  border-radius: var(--app-radius-md);
+    border-radius: var(--app-radius-md);
 }
 
 .rounded-xl {
-  border-radius: var(--app-radius-lg);
+    border-radius: var(--app-radius-lg);
+}
+
+/* =========================================
+   5. FONTS & BASE
+========================================= */
+
+@font-face {
+    font-family: "Figtree";
+    src: url("/fonts/Figtree-VariableFont_wght.ttf") format("truetype");
+    font-weight: 300 900;
+    font-style: normal;
+    font-display: swap;
 }
 
 @font-face {
-  font-family: "Figtree";
-  src: url("/fonts/Figtree-VariableFont_wght.ttf") format("truetype");
-  font-weight: 300 900;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* Geist */
-@font-face {
-  font-family: "Geist";
-  src: url("/fonts/Geist[wght].woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
+    font-family: "Geist";
+    src: url("/fonts/Geist[wght].woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
 }
 
 @font-face {
-  font-family: "Geist";
-  src: url("/fonts/Geist-Italic[wght].woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: italic;
-  font-display: swap;
-}
-
-/* Geist Mono */
-@font-face {
-  font-family: "Geist Mono";
-  src: url("/fonts/GeistMono[wght].woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
+    font-family: "Geist";
+    src: url("/fonts/Geist-Italic[wght].woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: italic;
+    font-display: swap;
 }
 
 @font-face {
-  font-family: "Geist Mono";
-  src: url("/fonts/GeistMono-Italic[wght].woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: italic;
-  font-display: swap;
+    font-family: "Geist Mono";
+    src: url("/fonts/GeistMono[wght].woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Geist Mono";
+    src: url("/fonts/GeistMono-Italic[wght].woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: italic;
+    font-display: swap;
 }
 
 @theme {
-  --font-heading: "Figtree", sans-serif;
-  --font-sans: "Geist", sans-serif;
-  --font-mono: "Geist Mono", monospace;
+    --font-heading: "Figtree", sans-serif;
+    --font-sans: "Geist", sans-serif;
+    --font-mono: "Geist Mono", monospace;
 }
 
 @layer base {
-  html,
-  body {
-    font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
+    html,
+    body {
+        font-family: var(--font-sans);
+        background-color: var(--app-bg);
+        color: var(--app-text);
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
 
-  h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-heading);
-    font-weight: 700;
-    letter-spacing: -0.035em;
-  }
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        font-family: var(--font-heading);
+        font-weight: 700;
+        letter-spacing: -0.035em;
+    }
 
-  code, pre, kbd, samp {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-:root {
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  color: #18181b;
-  background: #fafafa;
+    code,
+    pre,
+    kbd,
+    samp {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+    }
 }
 
 * {
-  box-sizing: border-box;
+    box-sizing: border-box;
 }
 
 button {
-  cursor: pointer;
+    cursor: pointer;
 }
 
 button:focus-visible {
-  outline: 2px solid #7c3aed;
-  outline-offset: 3px;
+    outline: 2px solid var(--app-accent);
+    outline-offset: 3px;
 }
 
 ::selection {
-  background: #ede9fe;
-  color: #5b21b6;
+    background: var(--color-violet-100);
+    color: var(--color-violet-800);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    scroll-behavior: auto !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }
 
 @layer components {
     .button-primary {
         @apply bg-violet-500 border border-violet-600 text-white transition-colors hover:bg-violet-600 hover:border-violet-700 disabled:cursor-not-allowed disabled:opacity-50;
     }
+
     .button-outline {
         @apply border border-zinc-200 bg-white text-zinc-700 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50;
     }
+}
+
+:root[data-theme="dark"] .button-outline {
+    border-color: var(--app-border);
+    background-color: var(--app-surface);
+    color: var(--app-text);
+}
+
+:root[data-theme="dark"] .button-outline:hover {
+    background-color: var(--app-surface-muted);
 }

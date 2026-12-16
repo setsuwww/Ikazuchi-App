@@ -69,14 +69,14 @@ const navigation = [
 <template>
     <aside
         :class="[
-            'flex h-screen shrink-0 flex-col border-r border-zinc-200 bg-white transition-[width] duration-200 ease-in-out',
+            'relative flex h-screen shrink-0 flex-col border-r border-zinc-200 bg-white transition-[width] duration-200 ease-in-out',
             collapsed ? 'w-[72px]' : 'w-[248px]',
         ]"
     >
         <!-- Brand -->
         <div
             :class="[
-                'flex h-16 shrink-0 items-center border-b border-zinc-200',
+                'relative flex h-16 shrink-0 items-center border-b border-zinc-200',
                 collapsed ? 'justify-center px-2' : 'gap-3 px-5',
             ]"
         >
@@ -88,7 +88,7 @@ const navigation = [
 
             <div v-if="!collapsed" class="flex min-w-0 flex-col leading-none">
                 <span
-                    class="bg-linear-to-r from-violet-600 via-purple-500 to-violet-600 bg-clip-text text-[15px] font-semibold tracking-tight text-transparent"
+                    class="bg-linear-to-r from-violet-600 via-violet-400 to-violet-600 bg-clip-text text-[15px] font-semibold tracking-tight text-transparent"
                 >
                     Ikazuchi.
                 </span>
@@ -105,7 +105,7 @@ const navigation = [
                 :class="[
                     'flex size-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700',
                     collapsed
-                        ? 'absolute left-[56px] z-10 bg-white shadow-sm ring-1 ring-zinc-200'
+                        ? 'absolute left-14 z-10 border border-zinc-200 bg-white shadow-sm'
                         : 'ml-auto',
                 ]"
                 :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
@@ -143,15 +143,15 @@ const navigation = [
                             'group flex h-10 items-center gap-3 rounded-lg text-[13px] transition-colors duration-150',
                             collapsed ? 'justify-center px-0' : 'px-3',
                             $route.path === item.to
-                                ? 'font-semibold text-violet-700'
-                                : 'font-medium text-zinc-500 hover:text-zinc-900',
+                                ? 'bg-violet-50/70 font-semibold text-violet-700'
+                                : 'font-medium text-zinc-500 hover:bg-zinc-100/70 hover:text-zinc-900',
                         ]"
                     >
                         <div
                             :class="[
                                 'flex size-7 shrink-0 items-center justify-center rounded-lg transition-all duration-150',
                                 $route.path === item.to
-                                    ? 'bg-white text-violet-600 shadow-md ring-1 ring-zinc-200/70'
+                                    ? 'border border-violet-200 bg-white text-violet-600 shadow-xs'
                                     : 'text-zinc-400 group-hover:text-zinc-700',
                             ]"
                         >
@@ -181,14 +181,14 @@ const navigation = [
         <div class="border-t border-zinc-100 p-3">
             <div
                 :class="[
-                    'flex items-center rounded-lg bg-zinc-50',
+                    'flex items-center rounded-lg border border-zinc-200/70 bg-zinc-50',
                     collapsed ? 'justify-center p-2' : 'gap-3 p-3',
                 ]"
                 :title="
                     collapsed ? 'Ikazuchi Desktop · Version 1.0.0' : undefined
                 "
             >
-                <div class="bg-violet-950 rounded-lg">
+                <div class="shrink-0 rounded-lg bg-violet-950 p-0.5">
                     <img
                         src="/icon.png"
                         alt="Ikazuchi"
@@ -197,7 +197,7 @@ const navigation = [
                 </div>
 
                 <div v-if="!collapsed" class="min-w-0 flex-1">
-                    <p class="text-xs font-semibold text-zinc-700">
+                    <p class="truncate text-xs font-semibold text-zinc-700">
                         Ikazuchi Desktop
                     </p>
                     <p class="mt-0.5 text-[10px] text-zinc-400">
