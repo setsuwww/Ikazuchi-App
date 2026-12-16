@@ -15,11 +15,7 @@ use crate::engine::{
     error::AppError,
     file_reader::read_text_file,
     folder_scanner::scan_folder,
-<<<<<<< HEAD
-    history::record_batch_from_paths, // <-- TAMBAHKAN INI
-=======
     history::record_batch_from_paths,
->>>>>>> origin/feat/rust-backend
     optimizer::{optimize, result::OptimizationResult},
 };
 
@@ -299,7 +295,6 @@ pub async fn start_batch_simplification(
     output_mode: Option<String>,
     max_size_mb: Option<u64>,
 ) -> Result<BatchOptimizationResult, AppError> {
-<<<<<<< HEAD
     if batch_id.trim().is_empty() {
         return Err(AppError::new(
             "INVALID_BATCH_ID",
@@ -383,7 +378,7 @@ pub async fn start_batch_simplification(
             format!("Batch simplification task failed: {error}"),
         )
     })?
-=======
+
     execute_batch_command(
         app,
         state,
@@ -396,7 +391,6 @@ pub async fn start_batch_simplification(
         max_size_mb,
     )
     .await
->>>>>>> origin/feat/rust-backend
 }
 
 #[tauri::command]

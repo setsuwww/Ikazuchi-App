@@ -1,21 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import {
-  ArrowRight,
-  CircleAlert,
-  Clock,
-  Code2,
-  FileText,
-  Gauge,
-  History,
-  LoaderCircle,
-  RefreshCw,
-  Search,
-  Trash2,
-  WandSparkles,
-  X,
-  Zap,
-} from "lucide-vue-next";
+import { ArrowRight, CircleAlert, Clock, Code2, FileText, Gauge, History, LoaderCircle, RefreshCw, Search, Trash2, WandSparkles, X, Zap } from "lucide-vue-next";
 
 import PageHeader from "../components/shared/PageHeader.vue";
 import ResultMetric from "../components/optimizer/ResultMetric.vue";
