@@ -1,17 +1,17 @@
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
-use crate::engine::{error::AppError, optimizer::javascript};
-
-struct Replacement {
-    start: usize,
-    end: usize,
-    content: String,
-}
+use crate::engine::{
+    error::AppError,
+    optimizer::{
+        javascript,
+        tree_sitter_utils::{SourceReplacement, apply_replacements, parse_source_tree},
+    },
+};
 
 fn collect_frontmatter(
     node: Node<'_>,
     source: &str,
-    replacements: &mut Vec<Replacement>,
+    replacements: &mut Vec<SourceReplacement>,
 ) -> Result<(), AppError> {
     if node.kind() == "frontmatter_js_block" {
         let start = node.start_byte();
@@ -23,8 +23,7 @@ fn collect_frontmatter(
 
         if !content.trim().is_empty() {
             let optimized = javascript::optimize(content, "ts")?;
-
-            replacements.push(Replacement {
+            replacements.push(SourceReplacement {
                 start,
                 end,
                 content: optimized,
@@ -35,7 +34,6 @@ fn collect_frontmatter(
     }
 
     let mut cursor = node.walk();
-
     for child in node.children(&mut cursor) {
         collect_frontmatter(child, source, replacements)?;
     }
@@ -44,47 +42,18 @@ fn collect_frontmatter(
 }
 
 pub fn optimize(content: &str) -> Result<String, AppError> {
-    let mut parser = Parser::new();
-
-    let language: tree_sitter::Language = tree_sitter_astro_next::LANGUAGE.into();
-
-    parser.set_language(&language).map_err(|error| {
-        AppError::new(
-            "ASTRO_LANGUAGE_SETUP_FAILED",
-            format!("Failed to initialize Astro parser: {error}"),
-        )
-    })?;
-
-    let tree = parser.parse(content, None).ok_or_else(|| {
-        AppError::new(
-            "ASTRO_PARSE_FAILED",
-            "Astro parser could not produce a syntax tree.",
-        )
-    })?;
-
-    let root = tree.root_node();
-
-    if root.has_error() {
-        return Err(AppError::new(
-            "ASTRO_PARSE_FAILED",
-            "Astro source contains syntax errors. Optimization was cancelled.",
-        ));
-    }
+    let tree = parse_source_tree(
+        content,
+        tree_sitter_astro_next::LANGUAGE.into(),
+        "Astro",
+        "ASTRO_LANGUAGE_SETUP_FAILED",
+        "ASTRO_PARSE_FAILED",
+    )?;
 
     let mut replacements = Vec::new();
+    collect_frontmatter(tree.root_node(), content, &mut replacements)?;
 
-    collect_frontmatter(root, content, &mut replacements)?;
-
-    // Apply replacements from the end to preserve earlier byte offsets.
-    replacements.sort_by(|a, b| b.start.cmp(&a.start));
-
-    let mut output = content.to_string();
-
-    for replacement in replacements {
-        output.replace_range(replacement.start..replacement.end, &replacement.content);
-    }
-
-    Ok(output)
+    Ok(apply_replacements(content, replacements))
 }
 
 #[cfg(test)]

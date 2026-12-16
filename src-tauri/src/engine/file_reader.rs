@@ -41,7 +41,8 @@ pub fn read_text_file(path: &str, max_size_mb: u64) -> Result<FileReadResult, Ap
         ));
     }
 
-    let mut bytes = Vec::new();
+    let capacity = usize::try_from(metadata.len()).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(capacity);
 
     file.take(max_bytes.saturating_add(1))
         .read_to_end(&mut bytes)

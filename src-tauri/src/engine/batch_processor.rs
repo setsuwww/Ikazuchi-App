@@ -391,8 +391,8 @@ where
     }
 
     let mut results = Vec::with_capacity(paths.len());
-    let mut seen_sources = HashSet::new();
-    let mut reserved_outputs = HashSet::new();
+    let mut seen_sources = HashSet::with_capacity(paths.len());
+    let mut reserved_outputs = HashSet::with_capacity(paths.len());
 
     for source_path in paths {
         let result = if cancellation.load(Ordering::Acquire) {
@@ -402,14 +402,14 @@ where
                 Err(error) => failed_result(source_path, format!("INVALID_SOURCE_PATH: {error}")),
 
                 Ok(canonical_source) => {
-                    if !seen_sources.insert(canonical_source.clone()) {
+                    if seen_sources.contains(&canonical_source) {
                         failed_result(
                             source_path,
                             "DUPLICATE_SOURCE: This file was already included in the batch."
                                 .to_string(),
                         )
                     } else {
-                        process_file(
+                        let file_result = process_file(
                             source_path,
                             &canonical_source,
                             canonical_output_dir.as_deref(),
@@ -419,33 +419,27 @@ where
                             &mut reserved_outputs,
                             cancellation,
                             &mut processor,
-                        )
+                        );
+                        seen_sources.insert(canonical_source);
+                        file_result
                     }
                 }
             }
         };
 
+        on_progress(results.len() + 1, paths.len(), &result);
         results.push(result);
-
-        if let Some(item) = results.last() {
-            on_progress(results.len(), paths.len(), item);
-        }
     }
 
-    let succeeded = results
-        .iter()
-        .filter(|item| item.status == "success")
-        .count();
-
-    let failed = results
-        .iter()
-        .filter(|item| item.status == "failed")
-        .count();
-
-    let cancelled = results
-        .iter()
-        .filter(|item| item.status == "cancelled")
-        .count();
+    let (succeeded, failed, cancelled) =
+        results.iter().fold((0, 0, 0), |(ok, err, cancel), item| {
+            match item.status.as_str() {
+                "success" => (ok + 1, err, cancel),
+                "failed" => (ok, err + 1, cancel),
+                "cancelled" => (ok, err, cancel + 1),
+                _ => (ok, err, cancel),
+            }
+        });
 
     Ok(BatchOptimizationResult {
         total_files: results.len(),

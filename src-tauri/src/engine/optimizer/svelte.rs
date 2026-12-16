@@ -1,15 +1,12 @@
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 use crate::engine::{
     error::AppError,
-    optimizer::{css, javascript},
+    optimizer::{
+        css, javascript,
+        tree_sitter_utils::{SourceReplacement, apply_replacements, parse_source_tree},
+    },
 };
-
-struct Replacement {
-    start: usize,
-    end: usize,
-    content: String,
-}
 
 fn find_raw_text(node: Node<'_>) -> Option<Node<'_>> {
     if node.kind() == "raw_text" {
@@ -17,7 +14,6 @@ fn find_raw_text(node: Node<'_>) -> Option<Node<'_>> {
     }
 
     let mut cursor = node.walk();
-
     for child in node.children(&mut cursor) {
         if let Some(found) = find_raw_text(child) {
             return Some(found);
@@ -27,18 +23,24 @@ fn find_raw_text(node: Node<'_>) -> Option<Node<'_>> {
     None
 }
 
+#[derive(Clone, Copy)]
+enum BlockKind {
+    Script,
+    Style,
+}
+
 fn collect_replacements(
     node: Node<'_>,
     source: &str,
-    replacements: &mut Vec<Replacement>,
+    replacements: &mut Vec<SourceReplacement>,
 ) -> Result<(), AppError> {
-    let block_type = match node.kind() {
-        "script_element" => Some("script"),
-        "style_element" => Some("style"),
+    let block_kind = match node.kind() {
+        "script_element" => Some(BlockKind::Script),
+        "style_element" => Some(BlockKind::Style),
         _ => None,
     };
 
-    if let Some(block_type) = block_type {
+    if let Some(block_kind) = block_kind {
         if let Some(raw_node) = find_raw_text(node) {
             let header = source
                 .get(node.start_byte()..raw_node.start_byte())
@@ -46,13 +48,9 @@ fn collect_replacements(
                     AppError::new("SVELTE_INVALID_RANGE", "Invalid Svelte block source range.")
                 })?;
 
-            // Only optimize plain blocks without attributes.
-            // Blocks with lang, src, module, or other attributes
-            // are preserved to avoid changing their semantics.
-            let expected_header = match block_type {
-                "script" => "<script>",
-                "style" => "<style>",
-                _ => "",
+            let expected_header = match block_kind {
+                BlockKind::Script => "<script>",
+                BlockKind::Style => "<style>",
             };
 
             if header.trim() == expected_header {
@@ -66,13 +64,12 @@ fn collect_replacements(
                     )
                 })?;
 
-                let optimized = match block_type {
-                    "script" => javascript::optimize(block_content, "js")?,
-                    "style" => css::optimize(block_content)?,
-                    _ => block_content.to_string(),
+                let optimized = match block_kind {
+                    BlockKind::Script => javascript::optimize(block_content, "js")?,
+                    BlockKind::Style => css::optimize(block_content)?,
                 };
 
-                replacements.push(Replacement {
+                replacements.push(SourceReplacement {
                     start,
                     end,
                     content: optimized,
@@ -84,7 +81,6 @@ fn collect_replacements(
     }
 
     let mut cursor = node.walk();
-
     for child in node.children(&mut cursor) {
         collect_replacements(child, source, replacements)?;
     }
@@ -93,47 +89,18 @@ fn collect_replacements(
 }
 
 pub fn optimize(content: &str) -> Result<String, AppError> {
-    let mut parser = Parser::new();
-
-    let language: tree_sitter::Language = tree_sitter_svelte_ng::LANGUAGE.into();
-
-    parser.set_language(&language).map_err(|error| {
-        AppError::new(
-            "SVELTE_LANGUAGE_SETUP_FAILED",
-            format!("Failed to initialize Svelte parser: {error}"),
-        )
-    })?;
-
-    let tree = parser.parse(content, None).ok_or_else(|| {
-        AppError::new(
-            "SVELTE_PARSE_FAILED",
-            "Svelte parser could not produce a syntax tree.",
-        )
-    })?;
-
-    let root = tree.root_node();
-
-    if root.has_error() {
-        return Err(AppError::new(
-            "SVELTE_PARSE_FAILED",
-            "Svelte source contains syntax errors or unsupported syntax. Optimization was cancelled.",
-        ));
-    }
+    let tree = parse_source_tree(
+        content,
+        tree_sitter_svelte_ng::LANGUAGE.into(),
+        "Svelte",
+        "SVELTE_LANGUAGE_SETUP_FAILED",
+        "SVELTE_PARSE_FAILED",
+    )?;
 
     let mut replacements = Vec::new();
+    collect_replacements(tree.root_node(), content, &mut replacements)?;
 
-    collect_replacements(root, content, &mut replacements)?;
-
-    // Apply replacements backwards to preserve byte offsets.
-    replacements.sort_by(|a, b| b.start.cmp(&a.start));
-
-    let mut output = content.to_string();
-
-    for replacement in replacements {
-        output.replace_range(replacement.start..replacement.end, &replacement.content);
-    }
-
-    Ok(output)
+    Ok(apply_replacements(content, replacements))
 }
 
 #[cfg(test)]

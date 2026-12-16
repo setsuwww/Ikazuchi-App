@@ -2,16 +2,16 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct AppInfo {
-    name: String,
-    version: String,
-    engine: String,
+    name: &'static str,
+    version: &'static str,
+    engine: &'static str,
 }
 
 #[tauri::command]
 pub fn get_app_info() -> AppInfo {
     AppInfo {
-        name: "Ikazuchi".into(),
-        version: env!("CARGO_PKG_VERSION").into(),
-        engine: "Rust".into(),
+        name: "Ikazuchi",
+        version: env!("CARGO_PKG_VERSION"),
+        engine: "Rust",
     }
 }
