@@ -1,6 +1,6 @@
-
-import { reactive, watch } from "vue";
+import { getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import {
+  DEFAULT_SETTINGS,
   getSettings,
   resetSettings,
   updateSettings,

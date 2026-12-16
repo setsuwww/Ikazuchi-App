@@ -39,7 +39,9 @@ impl BatchTaskState {
         }
 
         let cancellation = Arc::new(AtomicBool::new(false));
+
         active.insert(batch_id.to_string(), Arc::clone(&cancellation));
+
         Ok(cancellation)
     }
 
@@ -63,6 +65,7 @@ impl BatchTaskState {
         })?;
 
         cancellation.store(true, Ordering::Release);
+
         Ok(())
     }
 }
@@ -142,16 +145,21 @@ async fn execute_batch_command(
     }
 
     let cancellation = state.register(&batch_id)?;
+
     let output_mode = output_mode.unwrap_or_else(|| "directory".to_string());
+
     let max_size_mb = max_size_mb.unwrap_or(50);
+
     let task_batch_id = batch_id.clone();
 
     let task_result = tauri::async_runtime::spawn_blocking(move || {
         let mut counters = ProgressCounters::default();
+
         let progress_event = kind.progress_event();
 
         let mut on_progress = |completed: usize, total: usize, item: &BatchFileResult| {
             counters.record(&item.status);
+
             let event = BatchProgressEvent {
                 batch_id: &task_batch_id,
                 total,
@@ -164,6 +172,7 @@ async fn execute_batch_command(
                 output_path: item.output_path.as_deref(),
                 error: item.error.as_deref(),
             };
+
             let _ = app.emit(progress_event, event);
         };
 
@@ -177,6 +186,7 @@ async fn execute_batch_command(
                 &cancellation,
                 &mut on_progress,
             ),
+
             BatchKind::Simplify => simplify_files_with_progress(
                 &paths,
                 output_dir.as_deref(),
@@ -207,14 +217,17 @@ async fn execute_batch_command(
     })
     .await;
 
+    // Remove batch registration regardless of task outcome.
     state.remove(&batch_id);
 
-    task_result.map_err(|error| {
-        AppError::new(
+    match task_result {
+        Ok(result) => result,
+
+        Err(error) => Err(AppError::new(
             "BACKGROUND_TASK_FAILED",
             format!("Batch task failed: {error}"),
-        )
-    })?
+        )),
+    }
 }
 
 #[tauri::command]
@@ -226,6 +239,7 @@ pub async fn optimize_local_file(
 
     tauri::async_runtime::spawn_blocking(move || {
         let file = read_text_file(&path, max_size_mb)?;
+
         optimize(&file.content, &file.extension)
     })
     .await
@@ -295,90 +309,6 @@ pub async fn start_batch_simplification(
     output_mode: Option<String>,
     max_size_mb: Option<u64>,
 ) -> Result<BatchOptimizationResult, AppError> {
-    if batch_id.trim().is_empty() {
-        return Err(AppError::new(
-            "INVALID_BATCH_ID",
-            "Batch ID cannot be empty.",
-        ));
-    }
-
-    let output_mode = output_mode.unwrap_or_else(|| "directory".to_string());
-    let cancellation = Arc::new(AtomicBool::new(false));
-
-    {
-        let mut active = state
-            .active
-            .lock()
-            .map_err(|_| AppError::new("BATCH_STATE_FAILED", "Cannot access batch task state."))?;
-
-        if active.contains_key(&batch_id) {
-            return Err(AppError::new(
-                "BATCH_ALREADY_RUNNING",
-                "A batch with this ID is already running.",
-            ));
-        }
-
-        active.insert(batch_id.clone(), cancellation.clone());
-    }
-
-    let task_batch_id = batch_id.clone();
-    let task_app = app.clone();
-    let max_size_mb = max_size_mb.unwrap_or(50);
-
-    let task_result = tauri::async_runtime::spawn_blocking(move || {
-        let mut progress_results: Vec<BatchFileResult> = Vec::new();
-
-        let batch_res = simplify_files_with_progress(
-            &paths,
-            output_dir.as_deref(),
-            source_root.as_deref(),
-            &output_mode,
-            max_size_mb,
-            &cancellation,
-            |completed, total, item| {
-                progress_results.push(item.clone());
-
-                let event = create_progress_event(
-                    &task_batch_id,
-                    total,
-                    completed,
-                    item,
-                    &progress_results,
-                );
-
-                let _ = task_app.emit("batch-simplification-progress", event);
-            },
-        );
-
-        let successful_pairs: Vec<(String, String)> = progress_results
-            .iter()
-            .filter(|item| item.status == "success")
-            .filter_map(|item| {
-                item.output_path
-                    .as_ref()
-                    .map(|out| (item.source_path.clone(), out.clone()))
-            })
-            .collect();
-
-        if !successful_pairs.is_empty() {
-            let _ = record_batch_from_paths(&task_app, "simplify", &successful_pairs);
-        }
-
-        batch_res
-    })
-    .await;
-
-    if let Ok(mut active) = state.active.lock() {
-        active.remove(&batch_id);
-    }
-
-    task_result.map_err(|error| {
-        AppError::new(
-            "BACKGROUND_TASK_FAILED",
-            format!("Batch simplification task failed: {error}"),
-        )
-    })?
-
     execute_batch_command(
         app,
         state,
