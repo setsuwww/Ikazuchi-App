@@ -4,10 +4,9 @@ import {
   onMounted,
 } from "vue";
 
-import {
-  listenEvent,
-  registerDropListener,
-} from "../lib/tauri/runtime.js";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { listen } from "@tauri-apps/api/event";
 
 import { useBatchProcessorStore } from "../stores/batchProcessor.js";
 
@@ -465,7 +464,7 @@ export function useBatchProcessor({
   }
 
   async function setupProgressListener() {
-    const unlisten = await listenEvent(
+    const unlisten = await listen(
       progressEvent,
       (event) => handleProgress(event.payload),
     );
@@ -479,9 +478,13 @@ export function useBatchProcessor({
   }
 
   async function setupDropListener() {
-    const unlisten = await registerDropListener((paths) => {
-      handleDroppedPaths(paths);
-    });
+    const unlisten = await getCurrentWebview().onDragDropEvent(
+      (event) => {
+        if (event.payload.type !== "drop") return;
+
+        handleDroppedPaths(event.payload.paths);
+      },
+    );
 
     if (disposed) {
       unlisten();
@@ -492,6 +495,8 @@ export function useBatchProcessor({
   }
 
   async function setupListeners() {
+    if (!isTauri()) return;
+
     try {
       await Promise.all([
         setupProgressListener(),
