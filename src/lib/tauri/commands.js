@@ -1,25 +1,73 @@
-import { invoke } from "@tauri-apps/api/core";
+import {
+  getVirtualFile,
+  isTauriRuntime,
+  listVirtualFolder,
+} from "./runtime.js";
+import {
+  addHistoryWeb,
+  cancelBatchWeb,
+  clearHistoryWeb,
+  deleteHistoryItemWeb,
+  getHistoryWeb,
+  optimizeContent,
+  runBatchOptimizationWeb,
+  runBatchSimplificationWeb,
+  simplifyContent,
+} from "./web-engine.js";
 
-export function getAppInfo() {
-  return invoke("get_app_info");
+export async function getAppInfo() {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("get_app_info");
+  }
+
+  return {
+    name: "Ikazuchi",
+    version: "0.1.0",
+    engine: "Web",
+  };
 }
 
-export function optimizeLocalFile(path, maxSizeMb = 50) {
-  return invoke("optimize_local_file", { path, maxSizeMb });
+export async function optimizeLocalFile(path, maxSizeMb = 50) {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("optimize_local_file", { path, maxSizeMb });
+  }
+
+  const entry = getVirtualFile(path);
+  if (!entry) {
+    throw new Error("File not found in workspace.");
+  }
+
+  if (entry.size > maxSizeMb * 1024 * 1024) {
+    throw new Error(`File exceeds the maximum size of ${maxSizeMb} MB.`);
+  }
+
+  return optimizeContent(entry.content, entry.extension);
 }
 
-export function scanLocalFolder(path) {
-  return invoke("scan_local_folder", { path });
+export async function scanLocalFolder(path) {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("scan_local_folder", { path });
+  }
+
+  return listVirtualFolder(path);
 }
 
-export function simplifyCode({ code, extension }) {
-  return invoke("simplify_code", {
-    code,
-    extension,
-  });
+export async function simplifyCode({ code, extension }) {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("simplify_code", {
+      code,
+      extension,
+    });
+  }
+
+  return simplifyContent(code, extension);
 }
 
-export function startBatchOptimization({
+export async function startBatchOptimization({
   batchId,
   paths,
   outputDir = null,
@@ -27,7 +75,19 @@ export function startBatchOptimization({
   outputMode = "directory",
   maxSizeMb = 50,
 }) {
-  return invoke("start_batch_optimization", {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("start_batch_optimization", {
+      batchId,
+      paths,
+      outputDir,
+      sourceRoot,
+      outputMode,
+      maxSizeMb,
+    });
+  }
+
+  return await runBatchOptimizationWeb({
     batchId,
     paths,
     outputDir,
@@ -37,11 +97,16 @@ export function startBatchOptimization({
   });
 }
 
-export function cancelBatchOptimization(batchId) {
-  return invoke("cancel_batch_optimization", { batchId });
+export async function cancelBatchOptimization(batchId) {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("cancel_batch_optimization", { batchId });
+  }
+
+  cancelBatchWeb(batchId);
 }
 
-export function startBatchSimplification({
+export async function startBatchSimplification({
   batchId,
   paths,
   outputDir = null,
@@ -49,7 +114,19 @@ export function startBatchSimplification({
   outputMode = "directory",
   maxSizeMb = 50,
 }) {
-  return invoke("start_batch_simplification", {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("start_batch_simplification", {
+      batchId,
+      paths,
+      outputDir,
+      sourceRoot,
+      outputMode,
+      maxSizeMb,
+    });
+  }
+
+  return await runBatchSimplificationWeb({
     batchId,
     paths,
     outputDir,
@@ -59,8 +136,49 @@ export function startBatchSimplification({
   });
 }
 
-export function cancelBatchSimplification(batchId) {
-  return invoke("cancel_batch_simplification", { batchId });
+export async function cancelBatchSimplification(batchId) {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("cancel_batch_simplification", { batchId });
+  }
+
+  cancelBatchWeb(batchId);
+}
+
+export async function getHistory() {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("get_history");
+  }
+
+  return getHistoryWeb();
+}
+
+export async function addHistory(payload) {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("add_history", { payload });
+  }
+
+  return addHistoryWeb(payload);
+}
+
+export async function deleteHistoryItem(id) {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("delete_history_item", { id });
+  }
+
+  deleteHistoryItemWeb(id);
+}
+
+export async function clearHistory() {
+  if (isTauriRuntime()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke("clear_history");
+  }
+
+  clearHistoryWeb();
 }
 
 export function getHistory() {
