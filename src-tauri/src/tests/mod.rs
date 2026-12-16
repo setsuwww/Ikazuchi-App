@@ -1,0 +1,15 @@
+mod astro_test;
+mod batch_optimizer_test;
+mod batch_simplifier_test;
+mod css_test;
+mod file_writer_test;
+mod folder_scanner_test;
+mod html_test;
+mod javascript_test;
+mod json_test;
+mod optimizer_test;
+mod simplify_pipeline_test;
+mod simplify_rules_test;
+mod simplify_validation_test;
+mod svelte_test;
+mod vue_test;

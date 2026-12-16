@@ -2,7 +2,7 @@ pub mod result;
 pub mod rules;
 pub mod validation;
 
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 
 use oxc::{
     allocator::Allocator,
@@ -24,8 +24,13 @@ pub fn simplify(content: &str, extension: &str) -> Result<SimplifyResult, AppErr
         ));
     }
 
-    let extension = extension.trim().trim_start_matches('.').to_lowercase();
-    let virtual_path = Path::new("source").with_extension(&extension);
+    let trimmed = extension.trim().trim_start_matches('.');
+    let ext: Cow<'_, str> = if trimmed.bytes().any(|b| b.is_ascii_uppercase()) {
+        Cow::Owned(trimmed.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(trimmed)
+    };
+    let virtual_path = Path::new("source").with_extension(ext.as_ref());
 
     let source_type = SourceType::from_path(&virtual_path).map_err(|error| {
         AppError::new(

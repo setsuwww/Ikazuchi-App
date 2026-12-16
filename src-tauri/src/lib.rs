@@ -1,9 +1,11 @@
 mod commands;
 mod engine;
 
+#[cfg(test)]
+mod tests;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Tambahkan "if let Err(error) = " di depan tauri::Builder
     if let Err(error) = tauri::Builder::default()
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -28,7 +30,6 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
     {
-        // Sekarang blok { ... } ini valid karena merupakan bagian dari "if let"
         eprintln!("Error while running Ikazuchi: {error}");
     }
 }

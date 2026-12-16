@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 
 use oxc::{
     allocator::Allocator,
@@ -36,8 +36,12 @@ pub fn optimize_with_options(
     extension: &str,
     options: JavaScriptOptions,
 ) -> Result<String, AppError> {
-    let extension = extension.to_lowercase();
-    let virtual_path = Path::new("source").with_extension(&extension);
+    let ext: Cow<'_, str> = if extension.bytes().any(|b| b.is_ascii_uppercase()) {
+        Cow::Owned(extension.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(extension)
+    };
+    let virtual_path = Path::new("source").with_extension(ext.as_ref());
 
     let source_type = SourceType::from_path(&virtual_path).map_err(|error| {
         AppError::new(
