@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::engine::{
     batch_optimizer::{BatchFileResult, BatchOptimizationResult, optimize_files_with_progress},
+    batch_processor::BatchConfig,
     batch_simplifier::simplify_files_with_progress,
     error::AppError,
     file_reader::read_text_file,
@@ -125,17 +126,12 @@ impl ProgressCounters {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn execute_batch_command(
     app: AppHandle,
     state: State<'_, BatchTaskState>,
     kind: BatchKind,
     batch_id: String,
-    paths: Vec<String>,
-    output_dir: Option<String>,
-    source_root: Option<String>,
-    output_mode: Option<String>,
-    max_size_mb: Option<u64>,
+    config: BatchConfig<'_>,
 ) -> Result<BatchOptimizationResult, AppError> {
     if batch_id.trim().is_empty() {
         return Err(AppError::new(
@@ -145,10 +141,6 @@ async fn execute_batch_command(
     }
 
     let cancellation = state.register(&batch_id)?;
-
-    let output_mode = output_mode.unwrap_or_else(|| "directory".to_string());
-
-    let max_size_mb = max_size_mb.unwrap_or(50);
 
     let task_batch_id = batch_id.clone();
 
@@ -177,25 +169,13 @@ async fn execute_batch_command(
         };
 
         let batch_res = match kind {
-            BatchKind::Optimize => optimize_files_with_progress(
-                &paths,
-                output_dir.as_deref(),
-                source_root.as_deref(),
-                &output_mode,
-                max_size_mb,
-                &cancellation,
-                &mut on_progress,
-            ),
+            BatchKind::Optimize => {
+                optimize_files_with_progress(&config, &cancellation, &mut on_progress)
+            }
 
-            BatchKind::Simplify => simplify_files_with_progress(
-                &paths,
-                output_dir.as_deref(),
-                source_root.as_deref(),
-                &output_mode,
-                max_size_mb,
-                &cancellation,
-                &mut on_progress,
-            ),
+            BatchKind::Simplify => {
+                simplify_files_with_progress(&config, &cancellation, &mut on_progress)
+            }
         }?;
 
         let successful_pairs: Vec<(&str, &str)> = batch_res
@@ -217,7 +197,6 @@ async fn execute_batch_command(
     })
     .await;
 
-    // Remove batch registration regardless of task outcome.
     state.remove(&batch_id);
 
     match task_result {
@@ -264,7 +243,6 @@ pub async fn scan_local_folder(path: String) -> Result<Vec<String>, AppError> {
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn start_batch_optimization(
     app: AppHandle,
     state: State<'_, BatchTaskState>,
@@ -275,18 +253,15 @@ pub async fn start_batch_optimization(
     output_mode: Option<String>,
     max_size_mb: Option<u64>,
 ) -> Result<BatchOptimizationResult, AppError> {
-    execute_batch_command(
-        app,
-        state,
-        BatchKind::Optimize,
-        batch_id,
-        paths,
-        output_dir,
-        source_root,
-        output_mode,
-        max_size_mb,
-    )
-    .await
+    let config = BatchConfig {
+        paths: &paths,
+        output_dir: output_dir.as_deref(),
+        source_root: source_root.as_deref(),
+        output_mode: output_mode.as_deref().unwrap_or("directory"),
+        max_size_mb: max_size_mb.unwrap_or(50),
+    };
+
+    execute_batch_command(app, state, BatchKind::Optimize, batch_id, config).await
 }
 
 #[tauri::command]
@@ -298,7 +273,6 @@ pub fn cancel_batch_optimization(
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn start_batch_simplification(
     app: AppHandle,
     state: State<'_, BatchTaskState>,
@@ -309,18 +283,15 @@ pub async fn start_batch_simplification(
     output_mode: Option<String>,
     max_size_mb: Option<u64>,
 ) -> Result<BatchOptimizationResult, AppError> {
-    execute_batch_command(
-        app,
-        state,
-        BatchKind::Simplify,
-        batch_id,
-        paths,
-        output_dir,
-        source_root,
-        output_mode,
-        max_size_mb,
-    )
-    .await
+    let config = BatchConfig {
+        paths: &paths,
+        output_dir: output_dir.as_deref(),
+        source_root: source_root.as_deref(),
+        output_mode: output_mode.as_deref().unwrap_or("directory"),
+        max_size_mb: max_size_mb.unwrap_or(50),
+    };
+
+    execute_batch_command(app, state, BatchKind::Simplify, batch_id, config).await
 }
 
 #[tauri::command]

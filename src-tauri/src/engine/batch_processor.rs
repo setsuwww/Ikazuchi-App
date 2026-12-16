@@ -270,14 +270,19 @@ pub(super) fn validate_output_directory(path: &str) -> Result<PathBuf, AppError>
     Ok(canonical)
 }
 
-// Process one file using an operation-specific callback.
+// ✅ FIX: Context struct untuk mem grouping parameter process_file (dari 9 arg -> 4 arg)
+pub struct ProcessContext<'a> {
+    pub source_path: &'a str,
+    pub canonical_source: &'a Path,
+    pub output_dir: Option<&'a Path>,
+    pub source_root: Option<&'a Path>,
+    pub mode: OutputMode,
+    pub max_size_mb: u64,
+}
+
+// ✅ FIX: Signature fungsi sekarang cuma 4 parameter (dari 9)
 fn process_file<F>(
-    source_path: &str,
-    canonical_source: &Path,
-    output_dir: Option<&Path>,
-    source_root: Option<&Path>,
-    mode: OutputMode,
-    max_size_mb: u64,
+    ctx: &ProcessContext<'_>,
     reserved: &mut HashSet<PathBuf>,
     cancellation: &AtomicBool,
     processor: &mut F,
@@ -286,42 +291,47 @@ where
     F: FnMut(&str, &str) -> Result<BatchProcessOutput, AppError>,
 {
     if cancellation.load(Ordering::Acquire) {
-        return cancelled_result(source_path);
+        return cancelled_result(ctx.source_path);
     }
 
-    let canonical_source_string = canonical_source.to_string_lossy().into_owned();
+    let canonical_source_string = ctx.canonical_source.to_string_lossy().into_owned();
 
-    let file = match read_text_file(&canonical_source_string, max_size_mb) {
+    let file = match read_text_file(&canonical_source_string, ctx.max_size_mb) {
         Ok(file) => file,
-        Err(error) => return failed_result(source_path, error_message(error)),
+        Err(error) => return failed_result(ctx.source_path, error_message(error)),
     };
 
     let processed = match processor(&file.content, &file.extension) {
         Ok(result) => result,
-        Err(error) => return failed_result(source_path, error_message(error)),
+        Err(error) => return failed_result(ctx.source_path, error_message(error)),
     };
 
     if cancellation.load(Ordering::Acquire) {
-        return cancelled_result(source_path);
+        return cancelled_result(ctx.source_path);
     }
 
-    let output_path =
-        match prepare_output_path(canonical_source, output_dir, source_root, mode, reserved) {
-            Ok(path) => path,
-            Err(error) => return failed_result(source_path, error_message(error)),
-        };
+    let output_path = match prepare_output_path(
+        ctx.canonical_source,
+        ctx.output_dir,
+        ctx.source_root,
+        ctx.mode,
+        reserved,
+    ) {
+        Ok(path) => path,
+        Err(error) => return failed_result(ctx.source_path, error_message(error)),
+    };
 
     let output_path_string = output_path.to_string_lossy().into_owned();
-    let overwrite = mode == OutputMode::OverwriteSource;
+    let overwrite = ctx.mode == OutputMode::OverwriteSource;
 
     if let Err(error) = write_text_file(&output_path_string, &processed.output, overwrite) {
-        return failed_result(source_path, error_message(error));
+        return failed_result(ctx.source_path, error_message(error));
     }
 
     reserved.insert(output_path);
 
     BatchFileResult {
-        source_path: source_path.to_string(),
+        source_path: ctx.source_path.to_string(),
         output_path: Some(output_path_string),
         status: "success".to_string(),
         format: Some(processed.format),
@@ -333,13 +343,18 @@ where
     }
 }
 
-// Execute a batch using a shared pipeline and an operation-specific callback.
+// ✅ FIX: Config struct untuk mem grouping parameter batch (dari 8 arg -> 5 arg)
+pub struct BatchConfig<'a> {
+    pub paths: &'a [String],
+    pub output_dir: Option<&'a str>,
+    pub source_root: Option<&'a str>,
+    pub output_mode: &'a str,
+    pub max_size_mb: u64,
+}
+
+// ✅ FIX: Signature fungsi sekarang cuma 4 parameter (dari 8)
 pub(super) fn process_files_with_progress<F, P>(
-    paths: &[String],
-    output_dir: Option<&str>,
-    source_root: Option<&str>,
-    output_mode: &str,
-    max_size_mb: u64,
+    config: &BatchConfig<'_>,
     cancellation: &AtomicBool,
     mut processor: F,
     mut on_progress: P,
@@ -348,23 +363,25 @@ where
     F: FnMut(&str, &str) -> Result<BatchProcessOutput, AppError>,
     P: FnMut(usize, usize, &BatchFileResult),
 {
-    if paths.is_empty() {
+    if config.paths.is_empty() {
         return Err(AppError::new(
             "EMPTY_BATCH",
             "At least one source file must be selected.",
         ));
     }
 
-    let mode = OutputMode::parse(output_mode)?;
+    let mode = OutputMode::parse(config.output_mode)?;
 
     let canonical_output_dir = if mode == OutputMode::OverwriteSource {
         None
     } else {
-        Some(validate_output_directory(output_dir.unwrap_or_default())?)
+        Some(validate_output_directory(
+            config.output_dir.unwrap_or_default(),
+        )?)
     };
 
     let canonical_source_root = if mode == OutputMode::PreserveStructure {
-        let root = source_root.ok_or_else(|| {
+        let root = config.source_root.ok_or_else(|| {
             AppError::new(
                 "MISSING_SOURCE_ROOT",
                 "Source folder is required to preserve directory structure.",
@@ -381,20 +398,21 @@ where
         None
     };
 
-    if let Some(root) = &canonical_source_root {
-        if !root.is_dir() {
-            return Err(AppError::new(
-                "INVALID_SOURCE_ROOT",
-                "Source root is not a directory.",
-            ));
-        }
+    // ✅ FIX: Collapsible if digabung jadi satu baris
+    if let Some(root) = &canonical_source_root
+        && !root.is_dir()
+    {
+        return Err(AppError::new(
+            "INVALID_SOURCE_ROOT",
+            "Source root is not a directory.",
+        ));
     }
 
-    let mut results = Vec::with_capacity(paths.len());
-    let mut seen_sources = HashSet::with_capacity(paths.len());
-    let mut reserved_outputs = HashSet::with_capacity(paths.len());
+    let mut results = Vec::with_capacity(config.paths.len());
+    let mut seen_sources = HashSet::with_capacity(config.paths.len());
+    let mut reserved_outputs = HashSet::with_capacity(config.paths.len());
 
-    for source_path in paths {
+    for source_path in config.paths {
         let result = if cancellation.load(Ordering::Acquire) {
             cancelled_result(source_path)
         } else {
@@ -409,17 +427,18 @@ where
                                 .to_string(),
                         )
                     } else {
-                        let file_result = process_file(
+                        // ✅ FIX: Buat ProcessContext di sini, lalu panggil process_file
+                        let ctx = ProcessContext {
                             source_path,
-                            &canonical_source,
-                            canonical_output_dir.as_deref(),
-                            canonical_source_root.as_deref(),
+                            canonical_source: &canonical_source,
+                            output_dir: canonical_output_dir.as_deref(),
+                            source_root: canonical_source_root.as_deref(),
                             mode,
-                            max_size_mb,
-                            &mut reserved_outputs,
-                            cancellation,
-                            &mut processor,
-                        );
+                            max_size_mb: config.max_size_mb,
+                        };
+
+                        let file_result =
+                            process_file(&ctx, &mut reserved_outputs, cancellation, &mut processor);
                         seen_sources.insert(canonical_source);
                         file_result
                     }
@@ -427,7 +446,7 @@ where
             }
         };
 
-        on_progress(results.len() + 1, paths.len(), &result);
+        on_progress(results.len() + 1, config.paths.len(), &result);
         results.push(result);
     }
 
