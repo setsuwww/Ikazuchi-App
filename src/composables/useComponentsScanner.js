@@ -1,7 +1,15 @@
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
-import { ref, computed } from "vue";
 import { scanLocalFolder } from "../lib/tauri/commands";
-import { readLocalTextFile } from "../lib/tauri/filesystem";
+import { pickFiles, pickFolder } from "../lib/tauri/file-picker";
+import { getFileMetadata, readLocalTextFile } from "../lib/tauri/filesystem";
+import {
+  formatFileError,
+  getFileExtension,
+  getFileName,
+} from "../lib/utils/format";
 
 export const COMPONENT_SCAN_EXTENSIONS = [
   "html",
@@ -13,15 +21,9 @@ export const COMPONENT_SCAN_EXTENSIONS = [
   "ts",
 ];
 
+const COMPONENT_SCAN_EXTENSION_SET = new Set(COMPONENT_SCAN_EXTENSIONS);
+
 const MAX_FILE_SIZE_MB = 50;
-
-function getExtension(path) {
-  return path.split(/[\\/]/).pop()?.split(".").pop()?.toLowerCase() ?? "";
-}
-
-function getFileName(path) {
-  return path.split(/[\\/]/).pop() ?? path;
-}
 
 function countLines(content) {
   if (!content.length) return 0;
@@ -36,6 +38,9 @@ export function useComponentsScanner() {
   const errorMessage = ref("");
   const sourceLabel = ref("");
 
+  let unlistenDragDrop = null;
+  let disposed = false;
+
   const results = computed(() =>
     files.value.map((file) => ({
       ...file,
@@ -44,30 +49,30 @@ export function useComponentsScanner() {
         : file.lineCount > threshold.value
           ? "warning"
           : "safe",
-    }))
+    })),
   );
 
   const totalFiles = computed(() => files.value.length);
 
-  const warningFiles = computed(
-    () => results.value.filter((file) => file.status === "warning")
+  const warningFiles = computed(() =>
+    results.value.filter((file) => file.status === "warning"),
   );
 
-  const safeFiles = computed(
-    () => results.value.filter((file) => file.status === "safe")
+  const safeFiles = computed(() =>
+    results.value.filter((file) => file.status === "safe"),
   );
 
-  const failedFiles = computed(
-    () => results.value.filter((file) => file.status === "failed")
+  const failedFiles = computed(() =>
+    results.value.filter((file) => file.status === "failed"),
   );
 
   const totalLines = computed(() =>
-    files.value.reduce((total, file) => total + (file.lineCount ?? 0), 0)
+    files.value.reduce((total, file) => total + file.lineCount, 0),
   );
 
   function normalizePaths(paths) {
     return [...new Set(paths)].filter((path) =>
-      COMPONENT_SCAN_EXTENSIONS.includes(getExtension(path))
+      COMPONENT_SCAN_EXTENSION_SET.has(getFileExtension(path)),
     );
   }
 
@@ -88,21 +93,25 @@ export function useComponentsScanner() {
     try {
       const scannedFiles = [];
 
-      // Sequential reading keeps memory usage predictable.
       for (let index = 0; index < validPaths.length; index++) {
         const path = validPaths[index];
 
         try {
           const result = await readLocalTextFile(path, MAX_FILE_SIZE_MB);
-          const content = result.content ?? "";
+          const content =
+            typeof result === "string" ? result : (result.content ?? "");
+          const size =
+            typeof result === "string"
+              ? new TextEncoder().encode(content).length
+              : (result.size ?? new TextEncoder().encode(content).length);
 
           scannedFiles.push({
             id: path,
             path,
             name: getFileName(path),
-            extension: getExtension(path),
+            extension: getFileExtension(path),
             lineCount: countLines(content),
-            size: result.size ?? new TextEncoder().encode(content).length,
+            size,
             error: null,
           });
         } catch (error) {
@@ -110,21 +119,19 @@ export function useComponentsScanner() {
             id: path,
             path,
             name: getFileName(path),
-            extension: getExtension(path),
+            extension: getFileExtension(path),
             lineCount: 0,
             size: 0,
-            error: error?.message ?? "Unable to read file.",
+            error: formatFileError(error) || "Unable to read file.",
           });
         }
 
-        progress.value = Math.round(
-          ((index + 1) / validPaths.length) * 100
-        );
+        progress.value = Math.round(((index + 1) / validPaths.length) * 100);
       }
 
       files.value = scannedFiles;
     } catch (error) {
-      errorMessage.value = error?.message ?? "Failed to scan files.";
+      errorMessage.value = formatFileError(error) || "Failed to scan files.";
     } finally {
       scanning.value = false;
     }
@@ -136,16 +143,71 @@ export function useComponentsScanner() {
 
     try {
       const paths = await scanLocalFolder(folderPath);
-
       if (!Array.isArray(paths)) {
         throw new Error("Folder scanner returned an invalid result.");
       }
 
       await scanPaths(paths, folderPath);
     } catch (error) {
-      errorMessage.value = error?.message ?? "Failed to scan folder.";
+      errorMessage.value = formatFileError(error) || "Failed to scan folder.";
     } finally {
       scanning.value = false;
+    }
+  }
+
+  async function browseFiles() {
+    if (scanning.value) return;
+
+    const selected = await pickFiles();
+    if (selected?.length) {
+      await scanPaths(selected);
+    }
+  }
+
+  async function browseFolder() {
+    if (scanning.value) return;
+
+    const folder = await pickFolder();
+    if (folder) {
+      await scanFolder(folder);
+    }
+  }
+
+  async function handleDroppedPaths(paths) {
+    if (!paths.length || scanning.value) return;
+
+    const droppedFiles = [];
+    const droppedFolders = [];
+
+    for (const path of paths) {
+      try {
+        const metadata = await getFileMetadata(path);
+        if (metadata.isDirectory) {
+          droppedFolders.push(path);
+        } else if (metadata.isFile) {
+          droppedFiles.push(path);
+        }
+      } catch (error) {
+        console.error("Unable to inspect dropped path:", path, error);
+      }
+    }
+
+    if (droppedFolders.length === 1 && droppedFiles.length === 0) {
+      await scanFolder(droppedFolders[0]);
+      return;
+    }
+
+    const combinedPaths = [...droppedFiles];
+
+    for (const folder of droppedFolders) {
+      const folderPaths = await scanLocalFolder(folder);
+      if (Array.isArray(folderPaths)) {
+        combinedPaths.push(...folderPaths);
+      }
+    }
+
+    if (combinedPaths.length) {
+      await scanPaths(combinedPaths, "Dropped files and folders");
     }
   }
 
@@ -159,6 +221,38 @@ export function useComponentsScanner() {
     errorMessage.value = "";
     sourceLabel.value = "";
   }
+
+  function setThreshold(value) {
+    threshold.value = value;
+  }
+
+  onMounted(async () => {
+    if (!isTauri()) return;
+
+    try {
+      const webview = getCurrentWebviewWindow();
+      const unlisten = await webview.onDragDropEvent(async (event) => {
+        if (event.payload.type === "drop") {
+          await handleDroppedPaths(event.payload.paths);
+        }
+      });
+
+      if (disposed) {
+        unlisten();
+        return;
+      }
+
+      unlistenDragDrop = unlisten;
+    } catch (error) {
+      console.error("Failed to initialize drag and drop:", error);
+    }
+  });
+
+  onBeforeUnmount(() => {
+    disposed = true;
+    unlistenDragDrop?.();
+    unlistenDragDrop = null;
+  });
 
   return {
     files,
@@ -175,7 +269,10 @@ export function useComponentsScanner() {
     totalLines,
     scanPaths,
     scanFolder,
+    browseFiles,
+    browseFolder,
     removeFile,
     clearFiles,
+    setThreshold,
   };
 }

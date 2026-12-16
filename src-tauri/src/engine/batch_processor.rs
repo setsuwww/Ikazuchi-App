@@ -270,7 +270,6 @@ pub(super) fn validate_output_directory(path: &str) -> Result<PathBuf, AppError>
     Ok(canonical)
 }
 
-// ✅ FIX: Context struct untuk mem grouping parameter process_file (dari 9 arg -> 4 arg)
 pub struct ProcessContext<'a> {
     pub source_path: &'a str,
     pub canonical_source: &'a Path,
@@ -280,7 +279,6 @@ pub struct ProcessContext<'a> {
     pub max_size_mb: u64,
 }
 
-// ✅ FIX: Signature fungsi sekarang cuma 4 parameter (dari 9)
 fn process_file<F>(
     ctx: &ProcessContext<'_>,
     reserved: &mut HashSet<PathBuf>,
@@ -343,7 +341,6 @@ where
     }
 }
 
-// ✅ FIX: Config struct untuk mem grouping parameter batch (dari 8 arg -> 5 arg)
 pub struct BatchConfig<'a> {
     pub paths: &'a [String],
     pub output_dir: Option<&'a str>,
@@ -352,7 +349,38 @@ pub struct BatchConfig<'a> {
     pub max_size_mb: u64,
 }
 
-// ✅ FIX: Signature fungsi sekarang cuma 4 parameter (dari 8)
+pub struct BatchConfigOwned {
+    pub paths: Vec<String>,
+    pub output_dir: Option<String>,
+    pub source_root: Option<String>,
+    pub output_mode: String,
+    pub max_size_mb: u64,
+}
+
+impl BatchConfigOwned {
+    pub fn to_config(&self) -> BatchConfig<'_> {
+        BatchConfig {
+            paths: &self.paths,
+            output_dir: self.output_dir.as_deref(),
+            source_root: self.source_root.as_deref(),
+            output_mode: &self.output_mode,
+            max_size_mb: self.max_size_mb,
+        }
+    }
+}
+
+impl<'a> From<&BatchConfig<'a>> for BatchConfigOwned {
+    fn from(config: &BatchConfig<'a>) -> Self {
+        Self {
+            paths: config.paths.to_vec(),
+            output_dir: config.output_dir.map(String::from),
+            source_root: config.source_root.map(String::from),
+            output_mode: config.output_mode.to_string(),
+            max_size_mb: config.max_size_mb,
+        }
+    }
+}
+
 pub(super) fn process_files_with_progress<F, P>(
     config: &BatchConfig<'_>,
     cancellation: &AtomicBool,
@@ -398,7 +426,6 @@ where
         None
     };
 
-    // ✅ FIX: Collapsible if digabung jadi satu baris
     if let Some(root) = &canonical_source_root
         && !root.is_dir()
     {
@@ -427,7 +454,6 @@ where
                                 .to_string(),
                         )
                     } else {
-                        // ✅ FIX: Buat ProcessContext di sini, lalu panggil process_file
                         let ctx = ProcessContext {
                             source_path,
                             canonical_source: &canonical_source,

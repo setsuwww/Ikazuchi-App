@@ -19,19 +19,15 @@ function createBatchState() {
     files: [],
     sourceRoot: "",
     outputDir: "",
-
     processing: false,
     cancelling: false,
     scanning: false,
-
     errorMessage: "",
     successMessage: "",
-
     batchId: "",
     batchProgress: createBatchProgress(),
     batchResult: null,
     previewResult: null,
-
     showConfirmModal: false,
   };
 }
@@ -44,10 +40,6 @@ export const useBatchProcessorStore = defineStore("batch-processor", {
 
   actions: {
     getContext(mode) {
-      if (mode !== "optimizer" && mode !== "simplifier") {
-        throw new Error(`Invalid batch processor mode: ${mode}`);
-      }
-
       return this[mode];
     },
 
@@ -63,7 +55,6 @@ export const useBatchProcessorStore = defineStore("batch-processor", {
 
     resetContext(mode) {
       const state = this.getContext(mode);
-
       Object.assign(state, createBatchState());
     },
   },

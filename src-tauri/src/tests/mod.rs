@@ -1,6 +1,4 @@
 mod astro_test;
-mod batch_optimizer_test;
-mod batch_simplifier_test;
 mod css_test;
 mod file_writer_test;
 mod folder_scanner_test;

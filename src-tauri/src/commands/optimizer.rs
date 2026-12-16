@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::engine::{
     batch_optimizer::{BatchFileResult, BatchOptimizationResult, optimize_files_with_progress},
-    batch_processor::BatchConfig,
+    batch_processor::{BatchConfig, BatchConfigOwned},
     batch_simplifier::simplify_files_with_progress,
     error::AppError,
     file_reader::read_text_file,
@@ -142,9 +142,13 @@ async fn execute_batch_command(
 
     let cancellation = state.register(&batch_id)?;
 
+    let config_owned = BatchConfigOwned::from(&config);
+
     let task_batch_id = batch_id.clone();
 
     let task_result = tauri::async_runtime::spawn_blocking(move || {
+        let config = config_owned.to_config();
+
         let mut counters = ProgressCounters::default();
 
         let progress_event = kind.progress_event();

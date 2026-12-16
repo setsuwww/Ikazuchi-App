@@ -1,5 +1,5 @@
-
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { isTauri } from "@tauri-apps/api/core";
 
 export const SUPPORTED_EXTENSIONS = [
   "html",
@@ -26,37 +26,54 @@ const TEXT_FILE_FILTER = [
 ];
 
 export async function pickFile(options = {}) {
-  return await open({
+  if (!isTauri()) return null;
+
+  const result = await open({
     multiple: false,
     directory: false,
     title: "Select a file",
     ...options,
     filters: TEXT_FILE_FILTER,
   });
+
+  return typeof result === "string" ? result : null;
 }
 
 export async function pickFiles(options = {}) {
-  return await open({
+  if (!isTauri()) return null;
+
+  const result = await open({
     multiple: true,
     directory: false,
     title: "Select files",
     ...options,
     filters: TEXT_FILE_FILTER,
   });
+
+  if (Array.isArray(result)) return result;
+  return typeof result === "string" ? [result] : null;
 }
 
 export async function pickFolder(options = {}) {
-  return await open({
+  if (!isTauri()) return null;
+
+  const result = await open({
     directory: true,
     multiple: false,
     title: "Select a folder",
     ...options,
   });
+
+  return typeof result === "string" ? result : null;
 }
 
 export async function pickSaveLocation(options = {}) {
-  return await save({
+  if (!isTauri()) return null;
+
+  const result = await save({
     title: "Save optimized file",
     ...options,
   });
+
+  return typeof result === "string" ? result : null;
 }

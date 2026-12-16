@@ -1,31 +1,23 @@
 use std::sync::atomic::AtomicBool;
 
 use crate::engine::{
-    batch_processor::{BatchProcessOutput, process_files_with_progress},
+    batch_processor::{BatchConfig, BatchProcessOutput, process_files_with_progress},
     error::AppError,
     optimizer::optimize,
 };
 
 pub use crate::engine::batch_processor::{BatchFileResult, BatchOptimizationResult};
 
-pub fn optimize_files_with_progress<F>(
-    paths: &[String],
-    output_dir: Option<&str>,
-    source_root: Option<&str>,
-    output_mode: &str,
-    max_size_mb: u64,
+pub fn optimize_files_with_progress<P>(
+    config: &BatchConfig<'_>,
     cancellation: &AtomicBool,
-    on_progress: F,
+    on_progress: P,
 ) -> Result<BatchOptimizationResult, AppError>
 where
-    F: FnMut(usize, usize, &BatchFileResult),
+    P: FnMut(usize, usize, &BatchFileResult),
 {
     process_files_with_progress(
-        paths,
-        output_dir,
-        source_root,
-        output_mode,
-        max_size_mb,
+        config,
         cancellation,
         |content, extension| {
             let result = optimize(content, extension)?;
@@ -56,16 +48,15 @@ mod tests {
         source_root: Option<&str>,
         mode: &str,
     ) -> BatchOptimizationResult {
-        optimize_files_with_progress(
+        let config = BatchConfig {
             paths,
             output_dir,
             source_root,
-            mode,
-            50,
-            &AtomicBool::new(false),
-            |_, _, _| {},
-        )
-        .unwrap()
+            output_mode: mode,
+            max_size_mb: 50,
+        };
+
+        optimize_files_with_progress(&config, &AtomicBool::new(false), |_, _, _| {}).unwrap()
     }
 
     #[test]

@@ -1,4 +1,3 @@
-
 import { invoke } from "@tauri-apps/api/core";
 
 export async function optimizeLocalFile(path, maxSizeMb = 50) {
