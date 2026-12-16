@@ -19,6 +19,7 @@ import {
     LoaderCircle,
     WandSparkles,
 } from "lucide-vue-next";
+import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
 import PageHeader from "../components/shared/PageHeader.vue";
@@ -413,6 +414,8 @@ async function handleCancelActiveRun() {
 }
 
 async function setupDropListener() {
+    if (!isTauri()) return;
+
     try {
         const webview = getCurrentWebview();
         unlistenDrop = await webview.onDragDropEvent((event) => {

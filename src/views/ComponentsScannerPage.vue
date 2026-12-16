@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, onBeforeUnmount } from "vue";
+import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { FileSearch, CircleAlert } from "lucide-vue-next";
 
@@ -77,6 +78,8 @@ async function handleDroppedPaths(paths) {
 }
 
 onMounted(async () => {
+  if (!isTauri()) return;
+
   try {
     const webview = getCurrentWebviewWindow();
 
