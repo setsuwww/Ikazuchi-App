@@ -180,3 +180,19 @@ export async function clearHistory() {
 
   clearHistoryWeb();
 }
+
+export function getHistory() {
+  return invoke("get_history");
+}
+
+export function addHistory(payload) {
+  return invoke("add_history", { payload });
+}
+
+export function deleteHistoryItem(id) {
+  return invoke("delete_history_item", { id });
+}
+
+export function clearHistory() {
+  return invoke("clear_history");
+}
