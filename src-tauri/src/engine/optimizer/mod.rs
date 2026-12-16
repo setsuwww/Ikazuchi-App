@@ -5,6 +5,7 @@ pub mod javascript;
 pub mod json;
 pub mod result;
 pub mod svelte;
+pub mod tree_sitter_utils;
 pub mod vue;
 
 use crate::engine::{error::AppError, optimizer::result::OptimizationResult};

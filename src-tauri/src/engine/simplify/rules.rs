@@ -538,27 +538,26 @@ pub fn apply(
     visitor.visit_program(program);
 
     let edits = visitor.edits;
-    let mut safe_edits = Vec::new();
+    let non_overlapping: Vec<bool> = edits
+        .iter()
+        .enumerate()
+        .map(|(index, edit)| {
+            !edits.iter().enumerate().any(|(other_index, other)| {
+                index != other_index && edit.start < other.end && other.start < edit.end
+            })
+        })
+        .collect();
 
-    for (index, edit) in edits.iter().enumerate() {
-        let overlaps = edits.iter().enumerate().any(|(other_index, other)| {
-            index != other_index && edit.start < other.end && other.start < edit.end
-        });
+    let mut safe_edits: Vec<SourceEdit> = edits
+        .into_iter()
+        .zip(non_overlapping)
+        .filter_map(|(edit, keep)| keep.then_some(edit))
+        .collect();
 
-        if !overlaps {
-            safe_edits.push(SourceEdit {
-                start: edit.start,
-                end: edit.end,
-                replacement: edit.replacement.clone(),
-                description: edit.description.clone(),
-            });
-        }
-    }
-
-    safe_edits.sort_by(|a, b| b.start.cmp(&a.start));
+    safe_edits.sort_unstable_by(|a, b| b.start.cmp(&a.start));
 
     let mut output = source.to_string();
-    let mut transformations = Vec::new();
+    let mut transformations = Vec::with_capacity(safe_edits.len());
 
     for edit in safe_edits {
         if edit.start >= edit.end

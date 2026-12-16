@@ -16,7 +16,9 @@ const SUPPORTED_EXTENSIONS: &[&str] = &[
 ];
 
 pub fn is_supported_extension(extension: &str) -> bool {
-    SUPPORTED_EXTENSIONS.contains(&extension.to_lowercase().as_str())
+    SUPPORTED_EXTENSIONS
+        .iter()
+        .any(|&supported| supported.eq_ignore_ascii_case(extension))
 }
 
 pub fn validate_file(path: &str, max_size_mb: u64) -> Result<ValidatedFile, AppError> {
