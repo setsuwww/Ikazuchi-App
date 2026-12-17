@@ -1,0 +1,38 @@
+{
+  "name": "ikazuchi",
+  "version": "0.1.0",
+  "description": "Lightning-fast code minifier, AST simplifier, and component scanner CLI powered by Rust",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "ikz": "./bin/ikz.js"
+  },
+  "files": [
+    "bin",
+    "assets",
+    "ikazuchi.config.example.js",
+    "README.md"
+  ],
+  "keywords": [
+    "ikazuchi",
+    "minify",
+    "optimizer",
+    "ast",
+    "simplify",
+    "cli",
+    "rust",
+    "vue",
+    "svelte",
+    "astro"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@ikazuchi/cli-win32-x64": "0.1.0",
+    "@ikazuchi/cli-darwin-arm64": "0.1.0",
+    "@ikazuchi/cli-darwin-x64": "0.1.0",
+    "@ikazuchi/cli-linux-x64": "0.1.0",
+    "@ikazuchi/cli-linux-arm64": "0.1.0"
+  }
+}

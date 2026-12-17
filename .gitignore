@@ -10,7 +10,18 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-ikazuchi
+dist-cli
+ikazuchi-output
 *.local
+
+# Rust & Tauri build artifacts
+target/
+**/target/
+src-tauri/gen/schemas/
+
+# Staged npm platform binaries
+packages/cli-*/
 
 # Editor directories and files
 .vscode/*

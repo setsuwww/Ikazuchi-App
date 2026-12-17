@@ -1,0 +1,99 @@
+name: Publish CLI to npm
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: ikz.exe
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin: ikz
+          - os: macos-13
+            target: x86_64-apple-darwin
+            bin: ikz
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bin: ikz
+          - os: ubuntu-22.04
+            target: aarch64-unknown-linux-gnu
+            bin: ikz
+            use_cross: true
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install cross-compilation linker (Linux ARM64)
+        if: matrix.use_cross == true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+
+      - name: Build ikazuchi-cli release binary
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: cargo build -p ikazuchi-cli --release --target ${{ matrix.target }}
+
+      - name: Upload CLI binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ikz-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/${{ matrix.bin }}
+
+  publish-npm:
+    needs: build-cli
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Download compiled CLI artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-cli
+
+      - name: Prepare npm platform & wrapper packages
+        run: node scripts/prepare-npm-packages.mjs --artifacts dist-cli --version "${GITHUB_REF_NAME:-0.1.0}"
+
+      - name: Publish platform packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          for dir in packages/cli-*; do
+            npm publish "$dir" --access public
+          done
+
+      - name: Publish main ikazuchi CLI package
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish packages/ikazuchi --access public

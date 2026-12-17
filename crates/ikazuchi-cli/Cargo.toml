@@ -1,0 +1,14 @@
+[package]
+name = "ikazuchi-cli"
+version = "0.1.0"
+edition = "2024"
+description = "Lightning-fast CLI binary for Ikazuchi"
+
+[[bin]]
+name = "ikz"
+path = "src/main.rs"
+
+[dependencies]
+ikazuchi-core = { path = "../ikazuchi-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
