@@ -6,7 +6,7 @@ export default {
     label: "IKAZUCHI",
     symbol: "⚡",
     accent: "violet", // "violet" | "amber" | "cyan" | "emerald"
-    icon: "./node_modules/ikazuchi/assets/ikazuchi-icon.svg",
+    icon: "./node_modules/ikz/assets/ikazuchi-icon.svg",
   },
 
   // Lokasi output setelah menjalankan `npx ikz optimize`, `simplify`, atau `components`

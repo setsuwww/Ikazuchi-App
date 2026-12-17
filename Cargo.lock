@@ -1789,6 +1789,7 @@ dependencies = [
  "ikazuchi-core",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -1801,6 +1802,7 @@ dependencies = [
  "oxc",
  "serde",
  "serde_json",
+ "tempfile",
  "tree-sitter",
  "tree-sitter-astro-next",
  "tree-sitter-svelte-ng",

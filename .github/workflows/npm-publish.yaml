@@ -1,13 +1,14 @@
-name: Publish CLI to npm
+name: Publish CLI (ikz) to npm
 
 on:
   push:
     tags:
+      - "cli-v*"
       - "v*"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-cli:
@@ -63,7 +64,7 @@ jobs:
           name: ikz-${{ matrix.target }}
           path: target/${{ matrix.target }}/release/${{ matrix.bin }}
 
-  publish-npm:
+  publish-ikz:
     needs: build-cli
     runs-on: ubuntu-latest
 
@@ -71,7 +72,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js for npmjs
         uses: actions/setup-node@v4
         with:
           node-version: lts/*
@@ -82,18 +83,30 @@ jobs:
         with:
           path: dist-cli
 
-      - name: Prepare npm platform & wrapper packages
-        run: node scripts/prepare-npm-packages.mjs --artifacts dist-cli --version "${GITHUB_REF_NAME:-0.1.0}"
-
-      - name: Publish platform packages
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Resolve CLI version & stage release binaries
+        id: version
         run: |
-          for dir in packages/cli-*; do
-            npm publish "$dir" --access public
-          done
+          RAW_REF="${GITHUB_REF_NAME:-}"
+          CLEAN_VERSION="${RAW_REF#cli-v}"
+          CLEAN_VERSION="${CLEAN_VERSION#v}"
+          if [ -z "$CLEAN_VERSION" ] || [ "$CLEAN_VERSION" = "main" ]; then
+            CLEAN_VERSION=$(node -p "require('./packages/ikazuchi/package.json').version")
+          fi
+          echo "version=$CLEAN_VERSION" >> "$GITHUB_OUTPUT"
+          node scripts/prepare-npm-packages.mjs --artifacts dist-cli --out dist-cli-assets --version "$CLEAN_VERSION"
 
-      - name: Publish main ikazuchi CLI package
+      - name: Upload CLI binaries to GitHub Release (cli-v*)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="cli-v${{ steps.version.outputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-cli-assets/* --clobber
+          else
+            gh release create "$TAG" dist-cli-assets/* --title "Ikazuchi CLI v${{ steps.version.outputs.version }}" --notes "Prebuilt native binaries for npm package \`ikz\`."
+          fi
+
+      - name: Publish ikz to npmjs.org
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish packages/ikazuchi --access public
+        run: npm publish ./packages/ikazuchi --access public

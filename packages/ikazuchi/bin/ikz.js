@@ -1,21 +1,18 @@
+#!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  downloadBinaryIfNeeded,
+  getInstalledBinaryPath,
+  getPlatformKey,
+  readPackageVersion,
+} from "./postinstall.mjs";
 
-const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const packageRoot = path.resolve(__dirname, "..");
-
-const PLATFORM_PACKAGES = {
-  "win32-x64": "@ikazuchi/cli-win32-x64/bin/ikz.exe",
-  "darwin-arm64": "@ikazuchi/cli-darwin-arm64/bin/ikz",
-  "darwin-x64": "@ikazuchi/cli-darwin-x64/bin/ikz",
-  "linux-x64": "@ikazuchi/cli-linux-x64/bin/ikz",
-  "linux-arm64": "@ikazuchi/cli-linux-arm64/bin/ikz",
-};
 
 const CONFIG_CANDIDATES = [
   "ikazuchi.config.js",
@@ -47,16 +44,6 @@ function colorize(text, code) {
   return supportsColor() ? `${code}${text}${ANSI.reset}` : text;
 }
 
-function readPackageVersion() {
-  try {
-    const raw = fs.readFileSync(path.join(packageRoot, "package.json"), "utf8");
-    const parsed = JSON.parse(raw);
-    return parsed.version || "0.1.0";
-  } catch {
-    return "0.1.0";
-  }
-}
-
 function buildDefaultConfigContent() {
   return `// ikazuchi.config.js
 export default {
@@ -66,7 +53,7 @@ export default {
     label: "IKAZUCHI",
     symbol: "⚡",
     accent: "violet", // "violet" | "amber" | "cyan" | "emerald"
-    icon: "./node_modules/ikazuchi/assets/ikazuchi-icon.svg",
+    icon: "./node_modules/ikz/assets/ikazuchi-icon.svg",
   },
 
   // Lokasi output setelah menjalankan \`npx ikz optimize\`, \`simplify\`, atau \`components\`
@@ -96,7 +83,7 @@ export default {
 
 function printBanner(config, command) {
   const branding = config?.branding ?? {};
-  if (branding.showBanner === false) return;
+  if (branding.showBanner === false || branding.showMascot === false) return;
 
   const symbol = branding.symbol || "⚡";
   const label = branding.label || "IKAZUCHI";
@@ -105,9 +92,27 @@ function printBanner(config, command) {
   const version = readPackageVersion();
   const iconHint = branding.icon ? ` ${colorize(`(${branding.icon})`, ANSI.dim)}` : "";
 
+  const bolt = supportsColor() ? "\x1b[38;2;168;85;247m" : "";
+  const white = supportsColor() ? "\x1b[1;38;2;248;250;252m" : "";
+  const visor = supportsColor() ? "\x1b[48;2;22;14;34;38;2;168;85;247m" : "";
+  const reset = supportsColor() ? ANSI.reset : "";
+
+  const outputPreview =
+    command === "optimize" || command === "simplify" || command === "components"
+      ? config?.output?.[command] || null
+      : null;
+
   console.log(
-    `${colorize(symbol, ANSI.yellow)} ${colorize(label, labelStyle)} ${colorize(`v${version}`, ANSI.dim)} ${colorize(`:: ${command}`, ANSI.dim)}${iconHint}`,
+    `        ${bolt}_/${reset}              ${colorize(symbol, ANSI.yellow)} ${colorize(label, labelStyle)} ${colorize(`v${version}`, ANSI.dim)}${iconHint}`,
   );
+  console.log(
+    `    ${white}/\\__/${white}\\  ${bolt}//${reset}          ${colorize(`Command :: ${command}`, ANSI.dim)}`,
+  );
+  console.log(
+    `   ${white}(${reset}${visor} > ─ ${reset}${white})${reset}              ${colorize(outputPreview ? `Output  :: ${outputPreview}` : "Engine  :: Rust Core", ANSI.dim)}`,
+  );
+  console.log(`   ${white}/( ${bolt}⚡${reset}${white} )\\${bolt}~${reset}`);
+  console.log();
 }
 
 function findConfigFile(cwd, explicitPath) {
@@ -184,26 +189,16 @@ function resolveConfiguredPath(configDir, targetPath) {
     : path.resolve(configDir, targetPath);
 }
 
-function resolveBinary() {
+async function resolveBinary({ quiet = false } = {}) {
   if (process.env.IKAZUCHI_BIN) {
     const custom = path.resolve(process.env.IKAZUCHI_BIN);
     if (fs.existsSync(custom)) return custom;
   }
 
-  const key = `${process.platform}-${process.arch}`;
-  const packageBinary = PLATFORM_PACKAGES[key];
-  if (packageBinary) {
-    try {
-      return require.resolve(packageBinary);
-    } catch {
-      // Fallback to local Cargo build paths below
-    }
-  }
-
   const exeName = process.platform === "win32" ? "ikz.exe" : "ikz";
   const repoRoot = path.resolve(packageRoot, "../..");
   const localCandidates = [
-    path.join(packageRoot, "bin", exeName),
+    getInstalledBinaryPath(),
     path.join(repoRoot, "target", "release", exeName),
     path.join(repoRoot, "target", "debug", exeName),
     path.join(repoRoot, "src-tauri", "target", "release", exeName),
@@ -216,7 +211,16 @@ function resolveBinary() {
     }
   }
 
-  return null;
+  try {
+    return await downloadBinaryIfNeeded({ quiet });
+  } catch (error) {
+    if (!quiet) {
+      console.error(
+        colorize(`Failed to download Ikazuchi CLI binary: ${error.message}`, ANSI.red),
+      );
+    }
+    return null;
+  }
 }
 
 function handleInit(cwd, args) {
@@ -247,6 +251,10 @@ COMMANDS:
   simplify <target>     Simplify JavaScript/TypeScript AST patterns
   components <target>   Scan line counts across UI & script files
   history               View or clear saved history entries
+
+TARGET SELECTORS (optimize, simplify, components):
+  <folder>::all         Scan folder recursively (all subfolders included)
+  <folder>::file        Scan top-level files inside folder only (non-recursive)
 
 OPTIONS:
   -c, --config <file>   Path to custom ikazuchi.config.js
@@ -364,9 +372,9 @@ async function main() {
     printBanner(config, command);
   }
 
-  const binary = resolveBinary();
+  const binary = await resolveBinary({ quiet: jsonMode });
   if (!binary) {
-    const platformKey = `${process.platform}-${process.arch}`;
+    const platformKey = getPlatformKey();
     console.error(
       colorize(
         `Native Ikazuchi binary not found for platform \`${platformKey}\`.`,
@@ -374,7 +382,7 @@ async function main() {
       ),
     );
     console.error(
-      "Build locally with `cargo build -p ikazuchi-cli --release` or install the matching `@ikazuchi/cli-*` platform package.",
+      "Check your internet connection or build locally with `cargo build -p ikazuchi-cli --release`.",
     );
     return 1;
   }
@@ -382,7 +390,7 @@ async function main() {
   const finalArgs = buildFinalArgs(command, forwarded, config, configDir);
   const result = spawnSync(binary, finalArgs, {
     stdio: "inherit",
-    env: process.env,
+    env: { ...process.env, IKAZUCHI_NO_BANNER: "1" },
   });
 
   if (result.error) {

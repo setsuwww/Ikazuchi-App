@@ -3,52 +3,50 @@ import path from "node:path";
 
 const TARGETS = [
   {
-    pkg: "cli-win32-x64",
-    os: "win32",
-    cpu: "x64",
-    bin: "ikz.exe",
+    asset: "ikz-win32-x64.exe",
     artifactDir: "ikz-x86_64-pc-windows-msvc",
+    bin: "ikz.exe",
+    unix: false,
   },
   {
-    pkg: "cli-darwin-arm64",
-    os: "darwin",
-    cpu: "arm64",
-    bin: "ikz",
+    asset: "ikz-darwin-arm64",
     artifactDir: "ikz-aarch64-apple-darwin",
+    bin: "ikz",
+    unix: true,
   },
   {
-    pkg: "cli-darwin-x64",
-    os: "darwin",
-    cpu: "x64",
-    bin: "ikz",
+    asset: "ikz-darwin-x64",
     artifactDir: "ikz-x86_64-apple-darwin",
+    bin: "ikz",
+    unix: true,
   },
   {
-    pkg: "cli-linux-x64",
-    os: "linux",
-    cpu: "x64",
-    bin: "ikz",
+    asset: "ikz-linux-x64",
     artifactDir: "ikz-x86_64-unknown-linux-gnu",
+    bin: "ikz",
+    unix: true,
   },
   {
-    pkg: "cli-linux-arm64",
-    os: "linux",
-    cpu: "arm64",
-    bin: "ikz",
+    asset: "ikz-linux-arm64",
     artifactDir: "ikz-aarch64-unknown-linux-gnu",
+    bin: "ikz",
+    unix: true,
   },
 ];
 
 function main() {
   const args = process.argv.slice(2);
   let artifactsRoot = "dist-cli";
+  let assetsOut = "dist-cli-assets";
   let version = null;
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--artifacts" && args[i + 1]) {
       artifactsRoot = args[++i];
+    } else if (args[i] === "--out" && args[i + 1]) {
+      assetsOut = args[++i];
     } else if (args[i] === "--version" && args[i + 1]) {
-      version = args[++i].replace(/^v/, "");
+      version = args[++i].replace(/^cli-v/, "").replace(/^v/, "");
     }
   }
 
@@ -58,50 +56,25 @@ function main() {
   const resolvedVersion = version || mainPkg.version;
 
   mainPkg.version = resolvedVersion;
-  for (const target of TARGETS) {
-    const scopedName = `@ikazuchi/${target.pkg}`;
-    mainPkg.optionalDependencies[scopedName] = resolvedVersion;
-  }
   fs.writeFileSync(mainPkgPath, `${JSON.stringify(mainPkg, null, 2)}\n`, "utf8");
 
+  const outDir = path.join(rootDir, assetsOut);
+  fs.mkdirSync(outDir, { recursive: true });
+
   for (const target of TARGETS) {
-    const stageDir = path.join(rootDir, "packages", target.pkg);
-    const binDir = path.join(stageDir, "bin");
-    fs.mkdirSync(binDir, { recursive: true });
-
-    const manifest = {
-      name: `@ikazuchi/${target.pkg}`,
-      version: resolvedVersion,
-      description: `Prebuilt Ikazuchi CLI binary for ${target.os}-${target.cpu}`,
-      license: "MIT",
-      os: [target.os],
-      cpu: [target.cpu],
-      files: ["bin"],
-      preferUnplugged: true,
-    };
-
-    fs.writeFileSync(
-      path.join(stageDir, "package.json"),
-      `${JSON.stringify(manifest, null, 2)}\n`,
-      "utf8",
-    );
-
     const sourceBin = path.join(rootDir, artifactsRoot, target.artifactDir, target.bin);
-    if (fs.existsSync(sourceBin)) {
-      const destBin = path.join(binDir, target.bin);
-      fs.copyFileSync(sourceBin, destBin);
-      if (target.os !== "win32") {
-        fs.chmodSync(destBin, 0o755);
-      }
-      console.log(`Staged ${scopedDisplayName(target)} -> ${destBin}`);
-    } else {
-      console.warn(`Warning: binary not found at ${sourceBin}`);
+    if (!fs.existsSync(sourceBin)) {
+      console.warn(`Skipping ${target.asset}: binary not found at ${sourceBin}`);
+      continue;
     }
-  }
-}
 
-function scopedDisplayName(target) {
-  return `@ikazuchi/${target.pkg}`;
+    const destBin = path.join(outDir, target.asset);
+    fs.copyFileSync(sourceBin, destBin);
+    if (target.unix) {
+      fs.chmodSync(destBin, 0o755);
+    }
+    console.log(`Staged release asset -> ${destBin}`);
+  }
 }
 
 main();

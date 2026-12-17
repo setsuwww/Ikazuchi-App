@@ -1,5 +1,6 @@
 use std::{
     env, fs,
+    io::IsTerminal,
     path::{Component, Path, PathBuf},
     process::ExitCode,
     sync::atomic::AtomicBool,
@@ -7,11 +8,11 @@ use std::{
 
 use ikazuchi_core::{
     batch_optimizer::optimize_files_with_progress,
-    batch_processor::BatchOptimizationResult,
+    batch_processor::{BatchConfig, BatchOptimizationResult},
     batch_simplifier::simplify_files_with_progress,
     component_scanner::scan_component_lines,
     folder_scanner::scan_folder,
-    history::{clear_all_history_at, load_history_at, record_batch_from_paths_at, HistoryState},
+    history::{HistoryState, clear_all_history_at, load_history_at, record_batch_from_paths_at},
 };
 use serde::Serialize;
 
@@ -366,25 +367,21 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
             }
         };
 
+    let batch_config = BatchConfig {
+        paths: &source_paths,
+        output_dir: resolved_output_dir.as_deref(),
+        source_root: source_root.as_deref(),
+        output_mode: &mode,
+        max_size_mb,
+    };
+
     let batch_res = match command {
-        BatchCommand::Optimize => optimize_files_with_progress(
-            &source_paths,
-            resolved_output_dir.as_deref(),
-            source_root.as_deref(),
-            &mode,
-            max_size_mb,
-            &cancellation,
-            &mut on_progress,
-        ),
-        BatchCommand::Simplify => simplify_files_with_progress(
-            &source_paths,
-            resolved_output_dir.as_deref(),
-            source_root.as_deref(),
-            &mode,
-            max_size_mb,
-            &cancellation,
-            &mut on_progress,
-        ),
+        BatchCommand::Optimize => {
+            optimize_files_with_progress(&batch_config, &cancellation, &mut on_progress)
+        }
+        BatchCommand::Simplify => {
+            simplify_files_with_progress(&batch_config, &cancellation, &mut on_progress)
+        }
     }
     .map_err(|err| (err.message, json_mode))?;
 
@@ -674,12 +671,61 @@ fn run_history(args: &[String]) -> Result<(), (String, bool)> {
     Ok(())
 }
 
+fn print_mascot_banner(command: &str) {
+    if env::var_os("IKAZUCHI_NO_BANNER").is_some() {
+        return;
+    }
+
+    let use_color = std::io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none();
+
+    if use_color {
+        let bolt = "\x1b[38;2;168;85;247m";
+        let white = "\x1b[1;38;2;248;250;252m";
+        let visor = "\x1b[48;2;22;14;34;38;2;168;85;247m";
+        let title = "\x1b[1;38;2;139;92;246m";
+        let dim = "\x1b[2m";
+        let reset = "\x1b[0m";
+
+        println!(
+            "        {bolt}_/{reset}              {bolt}⚡{reset} {title}IKAZUCHI{reset} {dim}v{VERSION}{reset}"
+        );
+        println!(
+            "    {white}/\\__/{white}\\  {bolt}//{reset}         {dim}Command :: {command}{reset}"
+        );
+        println!(
+            "   {white}({reset}{visor} > ─ {reset}{white}){reset}             {dim}Engine  :: Rust Core{reset}"
+        );
+        println!("   {white}/( {bolt}⚡{reset}{white} )\\{bolt}~{reset}");
+        println!();
+    } else {
+        println!("        _/              ⚡ IKAZUCHI v{VERSION}");
+        println!("    /\\__/\\  //          Command :: {command}");
+        println!("   ( > ─ )              Engine  :: Rust Core");
+        println!("   /( ⚡ )\\~");
+        println!();
+    }
+}
+
 fn execute() -> Result<(), (String, bool)> {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let raw_args: Vec<String> = env::args().skip(1).collect();
+    let hide_banner = raw_args.iter().any(|a| a == "--no-banner");
+    let args: Vec<String> = raw_args
+        .into_iter()
+        .filter(|a| a != "--no-banner")
+        .collect();
+
+    let json_mode = args.iter().any(|a| a == "--json");
     let Some(first) = args.first() else {
+        if !hide_banner {
+            print_mascot_banner("help");
+        }
         print_help();
         return Ok(());
     };
+
+    if !hide_banner && !json_mode && !matches!(first.as_str(), "-V" | "--version" | "version") {
+        print_mascot_banner(first);
+    }
 
     match first.as_str() {
         "-h" | "--help" | "help" => {
@@ -696,7 +742,7 @@ fn execute() -> Result<(), (String, bool)> {
         "history" => run_history(&args[1..]),
         other => Err((
             format!("Unknown command `{other}`. Run `ikz --help` for usage."),
-            args.iter().any(|a| a == "--json"),
+            json_mode,
         )),
     }
 }

@@ -12,6 +12,7 @@ dist
 dist-ssr
 dist-ikazuchi
 dist-cli
+dist-cli-assets
 ikazuchi-output
 *.local
 
@@ -20,8 +21,10 @@ target/
 **/target/
 src-tauri/gen/schemas/
 
-# Staged npm platform binaries
+# Staged or downloaded npm CLI binaries
 packages/cli-*/
+packages/ikazuchi/bin/ikz
+packages/ikazuchi/bin/ikz.exe
 
 # Editor directories and files
 .vscode/*
@@ -33,3 +36,5 @@ packages/cli-*/
 *.njsproj
 *.sln
 *.sw?
+
+token.md

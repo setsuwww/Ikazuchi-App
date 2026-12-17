@@ -1,5 +1,5 @@
 {
-  "name": "ikazuchi",
+  "name": "@setsuwww/ikz",
   "version": "0.1.0",
   "description": "Lightning-fast code minifier, AST simplifier, and component scanner CLI powered by Rust",
   "type": "module",
@@ -25,14 +25,21 @@
     "svelte",
     "astro"
   ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/setsuwww/Ikazuchi-App.git"
+  },
   "engines": {
     "node": ">=18"
   },
   "optionalDependencies": {
-    "@ikazuchi/cli-win32-x64": "0.1.0",
-    "@ikazuchi/cli-darwin-arm64": "0.1.0",
-    "@ikazuchi/cli-darwin-x64": "0.1.0",
-    "@ikazuchi/cli-linux-x64": "0.1.0",
-    "@ikazuchi/cli-linux-arm64": "0.1.0"
+    "@setsuwww/ikz-cli-win32-x64": "0.1.0",
+    "@setsuwww/ikz-cli-darwin-arm64": "0.1.0",
+    "@setsuwww/ikz-cli-darwin-x64": "0.1.0",
+    "@setsuwww/ikz-cli-linux-x64": "0.1.0",
+    "@setsuwww/ikz-cli-linux-arm64": "0.1.0"
   }
 }
