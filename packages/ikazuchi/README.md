@@ -5,7 +5,7 @@ Lightning-fast code minifier, AST simplifier, and component scanner powered by R
 ## Installation
 
 ```bash
-npm install -D ikazuchi
+npm install -D ikz
 ```
 
 Create a configuration file in your project root:
@@ -20,13 +20,16 @@ This generates `ikazuchi.config.js` where you can customize output directories, 
 
 ```bash
 # Minify HTML, CSS, JS, Vue, Svelte, Astro, JSON files
-npx ikz optimize ./src
+npx ikz optimize src::all     # recursive (all nested folders)
+npx ikz optimize src::file    # top-level files inside src only
 
 # Simplify JS/TS AST patterns
-npx ikz simplify ./src
+npx ikz simplify src::all
+npx ikz simplify src::file
 
 # Scan component file line counts
-npx ikz components ./src
+npx ikz components src::all
+npx ikz components src::file
 
 # View or clear saved processing history
 npx ikz history
@@ -42,7 +45,7 @@ export default {
     label: "IKAZUCHI",
     symbol: "⚡",
     accent: "violet",
-    icon: "./node_modules/ikazuchi/assets/ikazuchi-icon.svg",
+    icon: "./node_modules/ikz/assets/ikazuchi-icon.svg",
   },
   output: {
     optimize: "./dist-ikazuchi/optimize",

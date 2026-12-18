@@ -1,19 +1,24 @@
 {
-  "name": "@setsuwww/ikz",
+  "name": "ikz",
   "version": "0.1.0",
   "description": "Lightning-fast code minifier, AST simplifier, and component scanner CLI powered by Rust",
   "type": "module",
   "license": "MIT",
   "bin": {
-    "ikz": "./bin/ikz.js"
+    "ikz": "bin/ikz.js"
+  },
+  "scripts": {
+    "postinstall": "node bin/postinstall.mjs"
   },
   "files": [
-    "bin",
+    "bin/ikz.js",
+    "bin/postinstall.mjs",
     "assets",
     "ikazuchi.config.example.js",
     "README.md"
   ],
   "keywords": [
+    "ikz",
     "ikazuchi",
     "minify",
     "optimizer",
@@ -25,21 +30,18 @@
     "svelte",
     "astro"
   ],
-  "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
-  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/setsuwww/Ikazuchi-App.git"
   },
+  "homepage": "https://github.com/setsuwww/Ikazuchi-App#readme",
+  "bugs": {
+    "url": "https://github.com/setsuwww/Ikazuchi-App/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=18"
-  },
-  "optionalDependencies": {
-    "@setsuwww/ikz-cli-win32-x64": "0.1.0",
-    "@setsuwww/ikz-cli-darwin-arm64": "0.1.0",
-    "@setsuwww/ikz-cli-darwin-x64": "0.1.0",
-    "@setsuwww/ikz-cli-linux-x64": "0.1.0",
-    "@setsuwww/ikz-cli-linux-arm64": "0.1.0"
   }
 }
