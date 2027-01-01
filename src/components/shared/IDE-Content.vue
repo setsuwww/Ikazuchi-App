@@ -7,10 +7,6 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { searchKeymap } from "@codemirror/search";
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 
-import { javascript } from "@codemirror/lang-javascript";
-import { html } from "@codemirror/lang-html";
-import { css } from "@codemirror/lang-css";
-import { json } from "@codemirror/lang-json";
 import { debounce } from "../../lib/utils/timing";
 
 const props = defineProps({
@@ -76,51 +72,78 @@ const currentLanguage = computed(() => {
   return props.language.toLowerCase();
 });
 
-// Debounce sinkronisasi teks ke Vue parent agar pengetikan cepat di file besar tetap halus
-const emitDocumentChange = debounce((value) => {
+const languageExtensionCache = new Map();
+let languageRequestId = 0;
+let lastEmittedValue = props.modelValue;
+let isUnmounted = false;
+
+// Serialize document only once per debounce window to avoid full-string allocations per keystroke.
+const emitDocumentChange = debounce(() => {
+  if (!editorView.value) return;
+  const value = editorView.value.state.doc.toString();
+  lastEmittedValue = value;
   emit("update:modelValue", value);
   emit("change", value);
 }, 90);
 
-function getLanguageExtension(language) {
+function normalizeLanguageKey(language) {
   switch (language.toLowerCase()) {
     case "js":
     case "javascript":
     case "mjs":
     case "cjs":
-      return javascript();
-
+      return "js";
     case "ts":
     case "typescript":
-      return javascript({ typescript: true });
-
+      return "ts";
     case "jsx":
-      return javascript({ jsx: true });
-
+      return "jsx";
     case "tsx":
-      return javascript({
-        jsx: true,
-        typescript: true,
-      });
-
+      return "tsx";
     case "html":
     case "htm":
-      return html();
-
-    case "css":
-      return css();
-
-    case "json":
-      return json();
-
     case "vue":
     case "astro":
     case "svelte":
-      return html();
-
+      return "html";
+    case "css":
+      return "css";
+    case "json":
+      return "json";
     default:
-      return [];
+      return "plain";
   }
+}
+
+async function loadLanguageExtension(language) {
+  const key = normalizeLanguageKey(language);
+  if (key === "plain") return [];
+
+  if (languageExtensionCache.has(key)) {
+    return languageExtensionCache.get(key);
+  }
+
+  let extension = [];
+
+  if (key === "js" || key === "ts" || key === "jsx" || key === "tsx") {
+    const { javascript } = await import("@codemirror/lang-javascript");
+    extension = javascript({
+      jsx: key === "jsx" || key === "tsx",
+      typescript: key === "ts" || key === "tsx",
+    });
+  } else if (key === "html") {
+    const { html } = await import("@codemirror/lang-html");
+    extension = html();
+  } else if (key === "css") {
+    const { css } = await import("@codemirror/lang-css");
+    extension = css();
+  } else if (key === "json") {
+    const { json } = await import("@codemirror/lang-json");
+    extension = json();
+  }
+
+  languageExtensionCache.set(key, extension);
+  return extension;
 }
 
 const editorTheme = EditorView.theme(
@@ -234,9 +257,7 @@ function createEditor() {
         fallback: true,
       }),
 
-      languageCompartment.of(
-        getLanguageExtension(currentLanguage.value),
-      ),
+      languageCompartment.of([]),
 
       editableCompartment.of(
         EditorView.editable.of(!props.readonly),
@@ -263,7 +284,7 @@ function createEditor() {
 
       EditorView.updateListener.of((update) => {
         if (!update.docChanged) return;
-        emitDocumentChange(update.state.doc.toString());
+        emitDocumentChange();
       }),
     ],
   });
@@ -273,6 +294,7 @@ function createEditor() {
     parent: editorElement.value,
   });
 
+  void updateLanguage(currentLanguage.value);
   emit("ready", editorView.value);
 }
 
@@ -293,6 +315,7 @@ function setValue(value) {
   if (currentValue === value) return;
 
   emitDocumentChange.cancel();
+  lastEmittedValue = value;
   view.dispatch({
     changes: {
       from: 0,
@@ -302,19 +325,28 @@ function setValue(value) {
   });
 }
 
-function updateLanguage(language) {
-  if (!editorView.value) return;
+async function updateLanguage(language) {
+  if (!editorView.value || isUnmounted) return;
 
-  editorView.value.dispatch({
-    effects: languageCompartment.reconfigure(
-      getLanguageExtension(language),
-    ),
-  });
+  const requestId = ++languageRequestId;
+  try {
+    const extension = await loadLanguageExtension(language);
+    if (isUnmounted || !editorView.value || requestId !== languageRequestId) {
+      return;
+    }
+
+    editorView.value.dispatch({
+      effects: languageCompartment.reconfigure(extension),
+    });
+  } catch (error) {
+    console.warn("Failed to load editor syntax grammar:", error);
+  }
 }
 
 watch(
   () => props.modelValue,
   (value) => {
+    if (value === lastEmittedValue) return;
     if (value !== getValue()) {
       setValue(value);
     }
@@ -323,7 +355,9 @@ watch(
 
 watch(
   () => props.language,
-  (value) => updateLanguage(value),
+  (value) => {
+    void updateLanguage(value);
+  },
 );
 
 watch(
@@ -374,6 +408,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
   emitDocumentChange.cancel();
   editorView.value?.destroy();
   editorView.value = null;

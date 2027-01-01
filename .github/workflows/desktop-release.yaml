@@ -60,6 +60,11 @@ jobs:
             }
           ' "$VERSION"
 
+          if find . -maxdepth 4 \( -name "history.json" -o -name "settings.json" \) -not -path "./node_modules/*" -not -path "./.git/*" | grep -q .; then
+            echo "Refusing to release: local history.json or settings.json found in repository."
+            exit 1
+          fi
+
           if [[ "$HAS_PRIVATE_KEY" != "true" ]]; then
             echo "Missing GitHub Actions secret: TAURI_SIGNING_PRIVATE_KEY"
             exit 1
@@ -238,6 +243,11 @@ jobs:
           gh release download "$RELEASE_TAG" \
             --dir release-assets \
             --repo "${GITHUB_REPOSITORY}"
+
+          if find release-assets -type f \( -name "history.json" -o -name "settings.json" \) | grep -q .; then
+            echo "Refusing to publish: local user data file found in release assets."
+            exit 1
+          fi
 
       - name: Generate updater manifest (latest.json)
         env:

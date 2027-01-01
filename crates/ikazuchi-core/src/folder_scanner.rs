@@ -62,28 +62,29 @@ fn scan_directory(
             )
         })?;
 
-        let path = entry.path();
-
+        // Use directory entry metadata directly to avoid extra lstat syscalls per file.
         // Do not follow symbolic links.
-        let metadata = fs::symlink_metadata(&path).map_err(|error| {
+        let file_type = entry.file_type().map_err(|error| {
             AppError::new(
                 "FILE_METADATA_FAILED",
                 format!("Cannot inspect path: {error}"),
             )
         })?;
 
-        if metadata.file_type().is_symlink() {
+        if file_type.is_symlink() {
             continue;
         }
 
-        if metadata.is_dir() {
+        let path = entry.path();
+
+        if file_type.is_dir() {
             if recursive {
                 scan_directory(&path, true, files)?;
             }
             continue;
         }
 
-        if !metadata.is_file() {
+        if !file_type.is_file() {
             continue;
         }
 

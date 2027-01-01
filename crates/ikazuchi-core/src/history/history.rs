@@ -28,6 +28,16 @@ fn ensure_history_path(history_dir: &Path) -> Result<PathBuf, String> {
             .map_err(|e| format!("Gagal membuat folder data history: {e}"))?;
     }
 
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = fs::metadata(history_dir) {
+            if meta.is_dir() && (meta.permissions().mode() & 0o777) != 0o700 {
+                let _ = fs::set_permissions(history_dir, fs::Permissions::from_mode(0o700));
+            }
+        }
+    }
+
     Ok(history_dir.join(HISTORY_FILE_NAME))
 }
 
@@ -46,13 +56,40 @@ fn read_entries_unlocked(path: &Path) -> Result<Vec<HistoryEntry>, String> {
 }
 
 fn write_entries_unlocked(path: &Path, entries: &[HistoryEntry]) -> Result<(), String> {
-    let file = File::create(path).map_err(|e| format!("Gagal menyimpan file history: {e}"))?;
-    let mut writer = BufWriter::new(file);
-    serde_json::to_writer(&mut writer, entries)
-        .map_err(|e| format!("Gagal serialize history: {e}"))?;
-    writer
-        .flush()
-        .map_err(|e| format!("Gagal flush file history: {e}"))
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Folder parent history tidak valid.".to_string())?;
+
+    let temp_file = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|e| format!("Gagal membuat file sementara history: {e}"))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        temp_file
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("Gagal mengatur izin file history: {e}"))?;
+    }
+
+    {
+        let mut writer = BufWriter::new(temp_file.as_file());
+        serde_json::to_writer(&mut writer, entries)
+            .map_err(|e| format!("Gagal serialize history: {e}"))?;
+        writer
+            .flush()
+            .map_err(|e| format!("Gagal flush file history: {e}"))?;
+    }
+
+    temp_file
+        .as_file()
+        .sync_all()
+        .map_err(|e| format!("Gagal sinkronisasi file history: {e}"))?;
+
+    temp_file
+        .persist(path)
+        .map(|_| ())
+        .map_err(|e| format!("Gagal menyimpan file history secara atomik: {}", e.error))
 }
 
 fn build_entry(operation: String, before: HistoryBefore, after: HistoryAfter) -> HistoryEntry {
@@ -186,4 +223,80 @@ pub fn clear_all_history_at(history_dir: &Path, state: &HistoryState) -> Result<
     let _guard = lock_history(state)?;
     let path = ensure_history_path(history_dir)?;
     write_entries_unlocked(&path, &[])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_payload(name: &str) -> AddHistoryPayload {
+        AddHistoryPayload {
+            operation: "simplify".to_string(),
+            before: HistoryBefore {
+                nama_file: name.to_string(),
+                lokasi_file: format!("/local/user/{name}"),
+                extensi: "js".to_string(),
+                ukuran_file: 120,
+            },
+            after: HistoryAfter {
+                nama: name.to_string(),
+                lokasi: format!("/local/user/out/{name}"),
+                ukuran: 95,
+            },
+        }
+    }
+
+    #[test]
+    fn isolates_history_between_user_directories() {
+        let user_a = tempfile::tempdir().unwrap();
+        let user_b = tempfile::tempdir().unwrap();
+        let state = HistoryState::default();
+
+        append_history_at(user_a.path(), &state, sample_payload("a.js")).unwrap();
+        append_history_at(user_b.path(), &state, sample_payload("b.js")).unwrap();
+
+        let entries_a = load_history_at(user_a.path(), &state).unwrap();
+        let entries_b = load_history_at(user_b.path(), &state).unwrap();
+
+        assert_eq!(entries_a.len(), 1);
+        assert_eq!(entries_a[0].before.nama_file, "a.js");
+        assert_eq!(entries_b.len(), 1);
+        assert_eq!(entries_b[0].before.nama_file, "b.js");
+    }
+
+    #[test]
+    fn persists_and_clears_history_atomically() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = HistoryState::default();
+
+        let saved = append_history_at(dir.path(), &state, sample_payload("app.js")).unwrap();
+        let loaded = load_history_at(dir.path(), &state).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].id, saved.id);
+
+        clear_all_history_at(dir.path(), &state).unwrap();
+        assert!(load_history_at(dir.path(), &state).unwrap().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn enforces_owner_only_permissions_on_unix() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let history_dir = temp.path().join("user-history");
+        let state = HistoryState::default();
+
+        append_history_at(&history_dir, &state, sample_payload("secret.js")).unwrap();
+
+        let dir_mode = fs::metadata(&history_dir).unwrap().permissions().mode() & 0o777;
+        let file_mode = fs::metadata(history_dir.join(HISTORY_FILE_NAME))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+
+        assert_eq!(dir_mode, 0o700);
+        assert_eq!(file_mode, 0o600);
+    }
 }

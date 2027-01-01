@@ -194,7 +194,11 @@ async fn execute_batch_command(
             .collect();
 
         if !successful_pairs.is_empty() {
-            let _ = record_batch_from_paths(&app, kind.history_operation(), &successful_pairs);
+            if let Err(err) =
+                record_batch_from_paths(&app, kind.history_operation(), &successful_pairs)
+            {
+                eprintln!("Warning: Failed to save local history: {err}");
+            }
         }
 
         Ok(batch_res)

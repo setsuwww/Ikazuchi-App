@@ -42,3 +42,9 @@ packages/ikazuchi/bin/ikz.exe
 *.key.pub
 .tauri/
 
+# Local user runtime data (never commit or bundle)
+history.json
+settings.json
+*.bak
+
+

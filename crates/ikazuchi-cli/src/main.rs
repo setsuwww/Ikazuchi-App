@@ -133,28 +133,28 @@ struct CliErrorOutput<'a> {
     error: &'a str,
 }
 
-fn default_history_dir() -> PathBuf {
+fn default_history_dir() -> Result<PathBuf, String> {
     if let Some(custom) = env::var_os("IKAZUCHI_DATA_DIR") {
         let path = PathBuf::from(custom);
         if !path.as_os_str().is_empty() {
-            return path;
+            return Ok(path);
         }
     }
 
     #[cfg(target_os = "windows")]
     {
         if let Some(local) = env::var_os("LOCALAPPDATA").or_else(|| env::var_os("APPDATA")) {
-            return PathBuf::from(local).join("Ikazuchi");
+            return Ok(PathBuf::from(local).join("Ikazuchi"));
         }
     }
 
     #[cfg(target_os = "macos")]
     {
         if let Some(home) = env::var_os("HOME") {
-            return PathBuf::from(home)
+            return Ok(PathBuf::from(home)
                 .join("Library")
                 .join("Application Support")
-                .join("Ikazuchi");
+                .join("Ikazuchi"));
         }
     }
 
@@ -163,18 +163,21 @@ fn default_history_dir() -> PathBuf {
         if let Some(xdg) = env::var_os("XDG_DATA_HOME") {
             let path = PathBuf::from(xdg);
             if !path.as_os_str().is_empty() {
-                return path.join("ikazuchi");
+                return Ok(path.join("ikazuchi"));
             }
         }
         if let Some(home) = env::var_os("HOME") {
-            return PathBuf::from(home)
+            return Ok(PathBuf::from(home)
                 .join(".local")
                 .join("share")
-                .join("ikazuchi");
+                .join("ikazuchi"));
         }
     }
 
-    env::temp_dir().join("ikazuchi-history")
+    Err(
+        "Unable to determine a user-specific data directory. Set IKAZUCHI_DATA_DIR or pass --data-dir."
+            .to_string(),
+    )
 }
 
 fn take_next_arg(args: &[String], index: &mut usize, flag: &str) -> Result<String, String> {
@@ -574,10 +577,30 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
         .collect();
 
     if !successful_pairs.is_empty() {
-        let history_dir = data_dir.unwrap_or_else(default_history_dir);
-        let state = HistoryState::default();
-        let _ =
-            record_batch_from_paths_at(&history_dir, &state, command.as_str(), &successful_pairs);
+        let resolved_dir = match data_dir {
+            Some(dir) => Ok(dir),
+            None => default_history_dir(),
+        };
+
+        match resolved_dir {
+            Ok(history_dir) => {
+                let state = HistoryState::default();
+                if let Err(err) = record_batch_from_paths_at(
+                    &history_dir,
+                    &state,
+                    command.as_str(),
+                    &successful_pairs,
+                ) {
+                    if !json_mode {
+                        eprintln!("Warning: Failed to save local history: {err}");
+                    }
+                }
+            }
+            Err(err) if !json_mode => {
+                eprintln!("Warning: Skipping local history ({err})");
+            }
+            Err(_) => {}
+        }
     }
 
     let total_saved_bytes: i64 = batch_res
@@ -887,7 +910,10 @@ fn run_history(args: &[String]) -> Result<(), (String, bool)> {
         i += 1;
     }
 
-    let resolved_dir = data_dir.unwrap_or_else(default_history_dir);
+    let resolved_dir = match data_dir {
+        Some(dir) => dir,
+        None => default_history_dir().map_err(|err| (err, json_mode))?,
+    };
     let state = HistoryState::default();
 
     if clear {

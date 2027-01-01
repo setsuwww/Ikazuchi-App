@@ -164,7 +164,7 @@ pub(super) fn unique_output_path(
 
         let candidate = directory.join(candidate_name);
 
-        if !candidate.exists() && !reserved.contains(&candidate) {
+        if !reserved.contains(&candidate) && !candidate.exists() {
             return candidate;
         }
 
@@ -292,9 +292,9 @@ where
         return cancelled_result(ctx.source_path);
     }
 
-    let canonical_source_string = ctx.canonical_source.to_string_lossy().into_owned();
+    let canonical_source_str = ctx.canonical_source.to_string_lossy();
 
-    let file = match read_text_file(&canonical_source_string, ctx.max_size_mb) {
+    let file = match read_text_file(&canonical_source_str, ctx.max_size_mb) {
         Ok(file) => file,
         Err(error) => return failed_result(ctx.source_path, error_message(error)),
     };
