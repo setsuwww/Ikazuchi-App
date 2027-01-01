@@ -6,6 +6,7 @@ import NoticeAlert from "../components/shared/NoticeAlert.vue";
 import SettingsAppearanceSection from "../components/settings/SettingsAppearanceSection.vue";
 import SettingsEditorSection from "../components/settings/SettingsEditorSection.vue";
 import SettingsProcessingSection from "../components/settings/SettingsProcessingSection.vue";
+import SettingsUpdatesSection from "../components/settings/SettingsUpdatesSection.vue";
 import SettingsFooterActions from "../components/settings/SettingsFooterActions.vue";
 import SettingsResetModal from "../components/settings/SettingsResetModal.vue";
 
@@ -56,6 +57,7 @@ const {
         <SettingsAppearanceSection :appearance="settings.appearance" />
         <SettingsEditorSection :editor="settings.editor" />
         <SettingsProcessingSection :processing="settings.processing" />
+        <SettingsUpdatesSection :updates="settings.updates" />
       </div>
 
       <SettingsFooterActions

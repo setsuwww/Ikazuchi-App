@@ -10,7 +10,15 @@ import {
   Blocks,
 } from "lucide-vue-next";
 
+import { onMounted } from "vue";
 import { RouterLink } from "vue-router";
+import { useAppUpdater } from "../../composables/useAppUpdater";
+
+const { currentVersion, ensureAppVersion } = useAppUpdater();
+
+onMounted(() => {
+  void ensureAppVersion();
+});
 
 defineProps({
   collapsed: {
@@ -186,7 +194,9 @@ const navigation = [
           'flex items-center rounded-lg border border-zinc-200/70 bg-zinc-50',
           collapsed ? 'justify-center p-2' : 'gap-3 p-3',
         ]"
-        :title="collapsed ? 'Ikazuchi Desktop · Version 1.0.0' : undefined"
+        :title="
+          collapsed ? `Ikazuchi Desktop · Version ${currentVersion}` : undefined
+        "
       >
         <div v-once class="shrink-0 rounded-lg bg-violet-950 p-0.5">
           <img
@@ -200,8 +210,8 @@ const navigation = [
           <p v-once class="truncate text-xs font-semibold text-zinc-700">
             Ikazuchi Desktop
           </p>
-          <p v-once class="mt-0.5 text-[10px] text-zinc-400">
-            Version 1.0.0
+          <p class="mt-0.5 text-[10px] text-zinc-400">
+            Version {{ currentVersion }}
           </p>
         </div>
       </div>

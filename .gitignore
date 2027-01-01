@@ -36,3 +36,9 @@ packages/ikazuchi/bin/ikz.exe
 *.njsproj
 *.sln
 *.sw?
+
+# Updater signing keys (never commit private keys)
+*.key
+*.key.pub
+.tauri/
+

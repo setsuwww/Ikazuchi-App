@@ -38,6 +38,7 @@ async function initAppSettings() {
   Object.assign(settings.appearance, saved.appearance);
   Object.assign(settings.editor, saved.editor);
   Object.assign(settings.processing, saved.processing);
+  Object.assign(settings.updates, saved.updates);
 
   applyAppearance();
   initialized = true;
@@ -48,6 +49,7 @@ async function saveAppSettings() {
     appearance: { ...settings.appearance },
     editor: { ...settings.editor },
     processing: { ...settings.processing },
+    updates: { ...settings.updates },
   });
 }
 
@@ -57,6 +59,7 @@ async function restoreAppSettings() {
   Object.assign(settings.appearance, defaults.appearance);
   Object.assign(settings.editor, defaults.editor);
   Object.assign(settings.processing, defaults.processing);
+  Object.assign(settings.updates, defaults.updates);
 
   applyAppearance();
 }

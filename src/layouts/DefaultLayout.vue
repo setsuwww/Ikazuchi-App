@@ -1,11 +1,14 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, RouterView } from "vue-router";
 
 import AppSidebar from "../components/layout/AppSidebar.vue";
 import AppHeader from "../components/layout/AppHeader.vue";
+import UpdateNotificationModal from "../components/shared/UpdateNotificationModal.vue";
+import { useAppUpdater } from "../composables/useAppUpdater";
 
 const route = useRoute();
+const { startAutoUpdateChecks, stopAutoUpdateChecks } = useAppUpdater();
 
 const sidebarCollapsed = ref(false);
 
@@ -16,6 +19,14 @@ const pageTitle = computed(() => {
 function toggleSidebar() {
   sidebarCollapsed.value = !sidebarCollapsed.value;
 }
+
+onMounted(() => {
+  void startAutoUpdateChecks();
+});
+
+onBeforeUnmount(() => {
+  stopAutoUpdateChecks();
+});
 </script>
 
 <template>
@@ -35,5 +46,7 @@ function toggleSidebar() {
         <RouterView />
       </main>
     </div>
+
+    <UpdateNotificationModal />
   </div>
 </template>

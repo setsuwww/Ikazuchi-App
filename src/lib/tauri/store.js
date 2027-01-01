@@ -20,6 +20,10 @@ export const DEFAULT_SETTINGS = {
     createBackup: true,
     maxFileSize: 50,
   },
+  updates: {
+    autoCheck: true,
+    skippedVersion: "",
+  },
 };
 
 let storeInstance = null;
@@ -83,6 +87,10 @@ function mergeSettings(base, patch = {}) {
     processing: {
       ...base.processing,
       ...patch.processing,
+    },
+    updates: {
+      ...base.updates,
+      ...patch.updates,
     },
   };
 }
