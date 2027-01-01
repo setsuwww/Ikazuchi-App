@@ -4,14 +4,13 @@ on:
   push:
     tags:
       - "cli-v*"
-      - "v*"
-  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   build-cli:
+    name: Build CLI (${{ matrix.target }})
     strategy:
       fail-fast: false
       matrix:
@@ -19,15 +18,19 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             bin: ikz.exe
+
           - os: macos-latest
             target: aarch64-apple-darwin
             bin: ikz
+
           - os: macos-latest
             target: x86_64-apple-darwin
             bin: ikz
+
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             bin: ikz
+
           - os: ubuntu-22.04
             target: aarch64-unknown-linux-gnu
             bin: ikz
@@ -44,7 +47,7 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Install cross-compilation linker (Linux ARM64)
+      - name: Install Linux ARM64 linker
         if: matrix.use_cross == true
         run: |
           sudo apt-get update
@@ -53,18 +56,25 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
 
-      - name: Build ikazuchi-cli release binary
+      - name: Build CLI binary
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-        run: cargo build -p ikazuchi-cli --release --target ${{ matrix.target }}
+        run: |
+          cargo build \
+            -p ikazuchi-cli \
+            --release \
+            --target ${{ matrix.target }}
 
       - name: Upload CLI binary artifact
         uses: actions/upload-artifact@v4
         with:
           name: ikz-${{ matrix.target }}
           path: target/${{ matrix.target }}/release/${{ matrix.bin }}
+          if-no-files-found: error
+          retention-days: 7
 
   publish-ikz:
+    name: Publish CLI Release and npm Package
     needs: build-cli
     runs-on: ubuntu-latest
 
@@ -72,41 +82,58 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js for npmjs
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: lts/*
-          registry-url: "https://registry.npmjs.org"
+          registry-url: https://registry.npmjs.org
 
-      - name: Download compiled CLI artifacts
+      - name: Download compiled binaries
         uses: actions/download-artifact@v4
         with:
           path: dist-cli
 
-      - name: Resolve CLI version & stage release binaries
+      - name: Resolve version
         id: version
+        shell: bash
         run: |
-          RAW_REF="${GITHUB_REF_NAME:-}"
-          CLEAN_VERSION="${RAW_REF#cli-v}"
-          CLEAN_VERSION="${CLEAN_VERSION#v}"
-          if [ -z "$CLEAN_VERSION" ] || [ "$CLEAN_VERSION" = "main" ]; then
-            CLEAN_VERSION=$(node -p "require('./packages/ikazuchi/package.json').version")
-          fi
-          echo "version=$CLEAN_VERSION" >> "$GITHUB_OUTPUT"
-          node scripts/prepare-npm-packages.mjs --artifacts dist-cli --out dist-cli-assets --version "$CLEAN_VERSION"
+          RAW_REF="${GITHUB_REF_NAME}"
 
-      - name: Upload CLI binaries to GitHub Release (cli-v*)
+          if [[ ! "$RAW_REF" =~ ^cli-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid CLI release tag: $RAW_REF"
+            exit 1
+          fi
+
+          CLEAN_VERSION="${RAW_REF#cli-v}"
+
+          echo "version=$CLEAN_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Stage binaries and generate checksums
+        run: |
+          node scripts/prepare-npm-packages.mjs \
+            --artifacts dist-cli \
+            --out dist-cli-assets \
+            --version "${{ steps.version.outputs.version }}"
+
+      - name: Upload CLI assets to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
           TAG="cli-v${{ steps.version.outputs.version }}"
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-cli-assets/* --clobber
           else
-            gh release create "$TAG" dist-cli-assets/* --title "Ikazuchi CLI v${{ steps.version.outputs.version }}" --notes "Prebuilt native binaries for npm package \`ikz\`."
+            gh release create "$TAG" dist-cli-assets/* \
+              --title "Ikazuchi CLI v${{ steps.version.outputs.version }}" \
+              --notes "Ikazuchi CLI native binaries for macOS, Windows, and Linux.
+
+          Verify downloads using SHA256SUMS."
           fi
 
-      - name: Publish ikz to npmjs.org
+      - name: Publish npm package
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish ./packages/ikazuchi --access public
+        run: |
+          npm publish ./packages/ikazuchi --access public

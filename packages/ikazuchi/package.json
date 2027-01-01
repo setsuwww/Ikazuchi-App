@@ -1,5 +1,5 @@
 {
-  "name": "ikz",
+  "name": "@setsuwww/ikz",
   "version": "0.1.0",
   "description": "Lightning-fast code minifier, AST simplifier, and component scanner CLI powered by Rust",
   "type": "module",
@@ -39,7 +39,8 @@
     "url": "https://github.com/setsuwww/Ikazuchi-App/issues"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "engines": {
     "node": ">=18"
