@@ -24,6 +24,7 @@ jobs:
         id: meta
         env:
           HAS_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
         run: |
           TAG="${GITHUB_REF_NAME}"
 
@@ -67,6 +68,11 @@ jobs:
 
           if [[ "$HAS_PRIVATE_KEY" != "true" ]]; then
             echo "Missing GitHub Actions secret: TAURI_SIGNING_PRIVATE_KEY"
+            exit 1
+          fi
+
+          if [[ "$HAS_PRIVATE_KEY_PASSWORD" != "true" ]]; then
+            echo "Missing GitHub Actions secret: TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
             exit 1
           fi
 
@@ -214,7 +220,7 @@ jobs:
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           releaseDraft: true
-          includeUpdaterJson: false
+          uploadUpdaterJson: false
           args: ${{ matrix.args }}
 
   publish-release:

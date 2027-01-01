@@ -590,10 +590,9 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
                     &state,
                     command.as_str(),
                     &successful_pairs,
-                ) {
-                    if !json_mode {
-                        eprintln!("Warning: Failed to save local history: {err}");
-                    }
+                ) && !json_mode
+                {
+                    eprintln!("Warning: Failed to save local history: {err}");
                 }
             }
             Err(err) if !json_mode => {

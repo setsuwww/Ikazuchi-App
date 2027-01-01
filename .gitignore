@@ -47,4 +47,6 @@ history.json
 settings.json
 *.bak
 
-
+# Tauri updater signing keys
+*.key
+*.key.pub

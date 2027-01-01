@@ -31,10 +31,11 @@ fn ensure_history_path(history_dir: &Path) -> Result<PathBuf, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = fs::metadata(history_dir) {
-            if meta.is_dir() && (meta.permissions().mode() & 0o777) != 0o700 {
-                let _ = fs::set_permissions(history_dir, fs::Permissions::from_mode(0o700));
-            }
+        if let Ok(meta) = fs::metadata(history_dir)
+            && meta.is_dir()
+            && (meta.permissions().mode() & 0o777) != 0o700
+        {
+            let _ = fs::set_permissions(history_dir, fs::Permissions::from_mode(0o700));
         }
     }
 
