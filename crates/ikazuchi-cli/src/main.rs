@@ -10,9 +10,11 @@ use ikazuchi_core::{
     batch_optimizer::optimize_files_with_progress,
     batch_processor::{BatchConfig, BatchOptimizationResult},
     batch_simplifier::simplify_files_with_progress,
-    component_scanner::scan_component_lines,
-    folder_scanner::scan_folder,
-    history::{HistoryState, clear_all_history_at, load_history_at, record_batch_from_paths_at},
+    component_scanner::scan_component_lines_with_scope,
+    folder_scanner::scan_folder_with_scope,
+    history::{
+        HistoryState, clear_all_history_at, load_history_at, record_batch_from_paths_at,
+    },
 };
 use serde::Serialize;
 
@@ -43,6 +45,28 @@ impl BatchCommand {
             Self::Optimize => "optimize",
             Self::Simplify => "simplify",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TargetScope {
+    Auto,
+    All,
+    FileOnly,
+}
+
+fn parse_target_spec(raw: &str) -> Result<(String, TargetScope), String> {
+    if let Some((base, modifier)) = raw.rsplit_once("::") {
+        let resolved_base = if base.trim().is_empty() { "." } else { base };
+        match modifier.trim().to_ascii_lowercase().as_str() {
+            "all" => Ok((resolved_base.to_string(), TargetScope::All)),
+            "file" => Ok((resolved_base.to_string(), TargetScope::FileOnly)),
+            other => Err(format!(
+                "Unknown target selector `::{other}`. Use `<folder>::all` (recursive) or `<folder>::file` (top-level files only)."
+            )),
+        }
+    } else {
+        Ok((raw.to_string(), TargetScope::Auto))
     }
 }
 
@@ -175,6 +199,10 @@ COMMANDS:
   components <target>   Scan line counts across UI & script files
   history               View or clear saved optimization history
 
+TARGET SELECTORS (for optimize, simplify, components):
+  <folder>::all         Scan folder recursively (all nested subfolders)
+  <folder>::file        Scan top-level files inside folder only (non-recursive), or a single file
+
 COMMON OPTIONS:
   -o, --output <path>   Output directory (or JSON report path for `components`)
   -m, --mode <mode>     directory | preserve_structure | overwrite_source
@@ -256,20 +284,26 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
         i += 1;
     }
 
-    let target = target.ok_or_else(|| {
+    let raw_target = target.ok_or_else(|| {
         (
-            format!(
-                "Missing <target> folder or file for `{}`.",
-                command.as_str()
-            ),
+            format!("Missing <target> folder or file for `{}`.", command.as_str()),
             json_mode,
         )
     })?;
 
-    let canonical_target = fs::canonicalize(&target)
-        .map_err(|err| (format!("Cannot access target `{target}`: {err}"), json_mode))?;
+    let (target_path, scope) = parse_target_spec(&raw_target).map_err(|e| (e, json_mode))?;
+
+    let canonical_target = fs::canonicalize(&target_path)
+        .map_err(|err| (format!("Cannot access target `{target_path}`: {err}"), json_mode))?;
 
     let is_dir = canonical_target.is_dir();
+    if scope == TargetScope::All && !is_dir {
+        return Err((
+            format!("Target `{target_path}` with `::all` must be a directory."),
+            json_mode,
+        ));
+    }
+
     let mode = output_mode.unwrap_or_else(|| {
         if is_dir {
             "preserve_structure".to_string()
@@ -281,15 +315,19 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
     let resolved_output_dir = if mode == "overwrite_source" {
         None
     } else {
-        Some(output_dir.unwrap_or_else(|| format!("dist-ikazuchi/{}", command.as_str())))
+        Some(output_dir.unwrap_or_else(|| {
+            format!("dist-ikazuchi/{}", command.as_str())
+        }))
     };
 
     let canonical_out = resolve_optional_canonical(resolved_output_dir.as_deref());
     let ignored_dirs = parse_ignore_list(&extra_ignores);
+    let recursive = scope != TargetScope::FileOnly;
 
     let (source_paths, source_root): (Vec<String>, Option<String>) = if is_dir {
         let root_str = canonical_target.to_string_lossy().into_owned();
-        let scanned = scan_folder(&root_str).map_err(|err| (err.message, json_mode))?;
+        let scanned =
+            scan_folder_with_scope(&root_str, recursive).map_err(|err| (err.message, json_mode))?;
         let filtered = scanned
             .into_iter()
             .filter(|file_path| {
@@ -308,7 +346,7 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
         )
     } else {
         return Err((
-            format!("Target `{target}` must be a regular file or directory."),
+            format!("Target `{target_path}` must be a regular file or directory."),
             json_mode,
         ));
     };
@@ -335,37 +373,33 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
                 .map_err(|err| (format!("Failed to serialize output: {err}"), json_mode))?;
             println!("{json}");
         } else {
-            println!(
-                "No supported files found in `{}`.",
-                canonical_target.display()
-            );
+            println!("No supported files found in `{}`.", canonical_target.display());
         }
         return Ok(());
     }
 
     let cancellation = AtomicBool::new(false);
-    let mut on_progress =
-        |completed: usize, total: usize, item: &ikazuchi_core::batch_processor::BatchFileResult| {
-            if !json_mode {
-                let file_name = Path::new(&item.source_path)
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or(&item.source_path);
-                match item.status.as_str() {
-                    "success" => {
-                        let saved = item.saved_percentage.unwrap_or(0.0);
-                        println!("[{completed}/{total}] OK   {file_name} (-{saved:.1}%)");
-                    }
-                    "failed" => {
-                        let err = item.error.as_deref().unwrap_or("Unknown error");
-                        eprintln!("[{completed}/{total}] FAIL {file_name}: {err}");
-                    }
-                    _ => {
-                        println!("[{completed}/{total}] SKIP {file_name}");
-                    }
+    let mut on_progress = |completed: usize, total: usize, item: &ikazuchi_core::batch_processor::BatchFileResult| {
+        if !json_mode {
+            let file_name = Path::new(&item.source_path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(&item.source_path);
+            match item.status.as_str() {
+                "success" => {
+                    let saved = item.saved_percentage.unwrap_or(0.0);
+                    println!("[{completed}/{total}] OK   {file_name} (-{saved:.1}%)");
+                }
+                "failed" => {
+                    let err = item.error.as_deref().unwrap_or("Unknown error");
+                    eprintln!("[{completed}/{total}] FAIL {file_name}: {err}");
+                }
+                _ => {
+                    println!("[{completed}/{total}] SKIP {file_name}");
                 }
             }
-        };
+        }
+    };
 
     let batch_config = BatchConfig {
         paths: &source_paths,
@@ -399,8 +433,12 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
     if !successful_pairs.is_empty() {
         let history_dir = data_dir.unwrap_or_else(default_history_dir);
         let state = HistoryState::default();
-        let _ =
-            record_batch_from_paths_at(&history_dir, &state, command.as_str(), &successful_pairs);
+        let _ = record_batch_from_paths_at(
+            &history_dir,
+            &state,
+            command.as_str(),
+            &successful_pairs,
+        );
     }
 
     let total_saved_bytes: i64 = batch_res
@@ -514,14 +552,26 @@ fn run_components(args: &[String]) -> Result<(), (String, bool)> {
         i += 1;
     }
 
-    let target = target.ok_or_else(|| {
+    let raw_target = target.ok_or_else(|| {
         (
             "Missing <target> folder or file for `components`.".to_string(),
             json_mode,
         )
     })?;
 
-    let mut summary = scan_component_lines(&target, threshold, max_size_mb)
+    let (target_path, scope) = parse_target_spec(&raw_target).map_err(|e| (e, json_mode))?;
+    let canonical_target = fs::canonicalize(&target_path)
+        .map_err(|err| (format!("Cannot access target `{target_path}`: {err}"), json_mode))?;
+
+    if scope == TargetScope::All && !canonical_target.is_dir() {
+        return Err((
+            format!("Target `{target_path}` with `::all` must be a directory."),
+            json_mode,
+        ));
+    }
+
+    let recursive = scope != TargetScope::FileOnly;
+    let mut summary = scan_component_lines_with_scope(&target_path, threshold, max_size_mb, recursive)
         .map_err(|err| (err.message, json_mode))?;
 
     if !extra_ignores.is_empty() {
@@ -532,25 +582,13 @@ fn run_components(args: &[String]) -> Result<(), (String, bool)> {
         });
         summary.total_files = summary.files.len();
         summary.safe = summary.files.iter().filter(|f| f.status == "safe").count();
-        summary.warnings = summary
-            .files
-            .iter()
-            .filter(|f| f.status == "warning")
-            .count();
-        summary.failed = summary
-            .files
-            .iter()
-            .filter(|f| f.status == "failed")
-            .count();
+        summary.warnings = summary.files.iter().filter(|f| f.status == "warning").count();
+        summary.failed = summary.files.iter().filter(|f| f.status == "failed").count();
         summary.total_lines = summary.files.iter().map(|f| f.line_count).sum();
     }
 
-    let json_pretty = serde_json::to_string_pretty(&summary).map_err(|err| {
-        (
-            format!("Failed to serialize component report: {err}"),
-            json_mode,
-        )
-    })?;
+    let json_pretty = serde_json::to_string_pretty(&summary)
+        .map_err(|err| (format!("Failed to serialize component report: {err}"), json_mode))?;
 
     let written_report = match output_path.as_deref() {
         Some(path) => Some(write_component_report(path, &json_pretty).map_err(|e| (e, json_mode))?),
@@ -686,15 +724,9 @@ fn print_mascot_banner(command: &str) {
         let dim = "\x1b[2m";
         let reset = "\x1b[0m";
 
-        println!(
-            "        {bolt}_/{reset}              {bolt}⚡{reset} {title}IKAZUCHI{reset} {dim}v{VERSION}{reset}"
-        );
-        println!(
-            "    {white}/\\__/{white}\\  {bolt}//{reset}         {dim}Command :: {command}{reset}"
-        );
-        println!(
-            "   {white}({reset}{visor} > ─ {reset}{white}){reset}             {dim}Engine  :: Rust Core{reset}"
-        );
+        println!("        {bolt}_/{reset}              {bolt}⚡{reset} {title}IKAZUCHI{reset} {dim}v{VERSION}{reset}");
+        println!("    {white}/\\__/{white}\\  {bolt}//{reset}         {dim}Command :: {command}{reset}");
+        println!("   {white}({reset}{visor} > ─ {reset}{white}){reset}             {dim}Engine  :: Rust Core{reset}");
         println!("   {white}/( {bolt}⚡{reset}{white} )\\{bolt}~{reset}");
         println!();
     } else {
@@ -754,5 +786,35 @@ fn main() -> ExitCode {
             print_error(&message, json_mode);
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_folder_all_and_file_selectors() {
+        assert_eq!(
+            parse_target_spec("src::all").unwrap(),
+            ("src".to_string(), TargetScope::All)
+        );
+        assert_eq!(
+            parse_target_spec("src::file").unwrap(),
+            ("src".to_string(), TargetScope::FileOnly)
+        );
+        assert_eq!(
+            parse_target_spec("::all").unwrap(),
+            (".".to_string(), TargetScope::All)
+        );
+        assert_eq!(
+            parse_target_spec("::file").unwrap(),
+            (".".to_string(), TargetScope::FileOnly)
+        );
+        assert_eq!(
+            parse_target_spec("src/App.vue").unwrap(),
+            ("src/App.vue".to_string(), TargetScope::Auto)
+        );
+        assert!(parse_target_spec("src::unknown").is_err());
     }
 }

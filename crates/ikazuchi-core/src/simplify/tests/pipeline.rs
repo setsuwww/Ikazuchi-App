@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::simplify::validation::validate_code;
+use crate::simplify::validation::validate_code;
 use oxc::span::SourceType;
 
 // Phase 7.1: Test successful JavaScript simplification.
@@ -127,4 +127,59 @@ fn calculates_result_sizes() {
         result.saved_bytes,
         result.original_size as isize - result.simplified_size as isize
     );
+}
+
+#[test]
+fn preserves_unchanged_source_verbatim_with_empty_diff() {
+    let source = "const   value = 10; // keep exact spacing\n";
+
+    let result = simplify(source, "js").unwrap();
+
+    assert_eq!(result.simplified_code, source);
+    assert!(result.transformations.is_empty());
+    assert!(result.diff.is_empty());
+    assert!(result.validation.syntax_valid);
+    assert!(result.validation.semantic_valid);
+}
+
+#[test]
+fn populates_findings_diff_and_honest_validation_summary() {
+    let source = "if (!!isActive) { activate(); }";
+
+    let result = simplify(source, "js").unwrap();
+
+    assert!(!result.findings.is_empty());
+    assert!(result.findings.iter().all(|f| f.applied));
+    assert!(result.findings.iter().all(|f| f.location.is_some()));
+    assert!(!result.diff.is_empty());
+    assert!(result.diff.iter().any(|line| line.kind == "removed"));
+    assert!(result.diff.iter().any(|line| line.kind == "added"));
+    assert!(result
+        .validation
+        .checks
+        .iter()
+        .any(|c| c.category == "tests" && c.status == result::ValidationCheckStatus::NotRun));
+    assert!(result
+        .validation
+        .checks
+        .iter()
+        .any(|c| c.category == "behavioral"
+            && c.status == result::ValidationCheckStatus::Unverified));
+}
+
+#[test]
+fn flags_deep_nesting_and_opaque_boolean_comparison_for_review() {
+    let source = "function check(a, b, c, d) {\n  if (a === true) {\n    if (b) {\n      if (c) {\n        if (d) {\n          return 1;\n        }\n      }\n    }\n  }\n  return 0;\n}\n";
+
+    let result = simplify(source, "js").unwrap();
+
+    assert!(result
+        .findings
+        .iter()
+        .any(|f| f.rule == "opaque-boolean-comparison" && !f.applied));
+    assert!(result
+        .findings
+        .iter()
+        .any(|f| f.rule == "deep-nesting" && !f.applied));
+    assert_eq!(result.simplified_code, source);
 }

@@ -44,13 +44,27 @@ export function scanLocalFolder(path) {
   return invoke("scan_local_folder", { path });
 }
 
+const MAX_INLINE_SIMPLIFY_BYTES = 50 * 1024 * 1024;
+
 export function simplifyCodeCommand(code, extension) {
   if (typeof code !== "string" || !code.trim()) {
     return Promise.reject(new Error("Source code is required."));
   }
 
+  if (new Blob([code]).size > MAX_INLINE_SIMPLIFY_BYTES) {
+    return Promise.reject(new Error("Source code exceeds the 50 MB size limit."));
+  }
+
   if (!extension) {
     return Promise.reject(new Error("File extension is required."));
+  }
+
+  if (!isTauri()) {
+    return Promise.reject(
+      new Error(
+        "The Rust AST analysis engine is unavailable in browser preview. Run Ikazuchi Desktop (`npm run tauri dev`) or the CLI (`ikz simplify`).",
+      ),
+    );
   }
 
   return invoke("simplify_code", { code, extension });

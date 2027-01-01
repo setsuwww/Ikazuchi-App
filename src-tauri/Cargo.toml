@@ -18,6 +18,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+ikazuchi-core = { path = "../crates/ikazuchi-core" }
 tauri = { version = "2", features = [] }
 
 serde = { version = "1", features = ["derive"] }
@@ -27,22 +28,6 @@ tauri-plugin-store = "2.5.1"
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-fs = "2.8.0"
 
-minify-html = "0.18.1"
-lightningcss = "1.0.0-alpha.72"
+[dev-dependencies]
 oxc = { version = "0.159.0", features = ["minifier", "codegen", "ast_visit", "semantic"] }
-vue-sfc = "0.3.2"
-tree-sitter = "0.26.5"
-tree-sitter-astro-next = "0.1.1"
-tree-sitter-svelte-ng = "1.0.2"
-
 tempfile = "3"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-
-
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
-[profile.release]
-codegen-units = 1
-lto = true
-opt-level = "z"
-panic = "abort"
-strip = true

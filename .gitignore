@@ -36,5 +36,3 @@ packages/ikazuchi/bin/ikz.exe
 *.njsproj
 *.sln
 *.sw?
-
-token.md

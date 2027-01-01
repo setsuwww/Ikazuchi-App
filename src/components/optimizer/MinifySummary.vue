@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { CheckCircle2, HardDrive, TrendingDown } from "lucide-vue-next";
 
-import { formatFileSize, formatPercentage } from "../../lib/optimizer/formatter.js";
+import { formatFileSize, formatPercentage } from "../../lib/utils/format";
 
 const props = defineProps({
     result: {

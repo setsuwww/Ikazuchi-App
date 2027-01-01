@@ -10,11 +10,29 @@ use oxc::{
     span::GetSpan,
 };
 
+use super::result::SafetyLevel;
+
+pub(super) struct AppliedTransformation {
+    pub start: usize,
+    pub end: usize,
+    pub rule: String,
+    pub title: String,
+    pub description: String,
+    pub why_it_matters: String,
+    pub suggested_improvement: String,
+    pub safety: SafetyLevel,
+}
+
 struct SourceEdit {
     start: usize,
     end: usize,
     replacement: String,
+    rule: &'static str,
+    title: &'static str,
     description: String,
+    why_it_matters: &'static str,
+    suggested_improvement: &'static str,
+    safety: SafetyLevel,
 }
 
 struct ImmutableDeclarationCollector<'a> {
@@ -80,11 +98,18 @@ impl<'s> SimplifyVisitor<'s> {
     }
 
     fn push_edit(&mut self, start: u32, end: u32, replacement: String, description: &str) {
+        let (rule, title, why_it_matters, suggested_improvement, safety) =
+            classify_rule(description);
         self.edits.push(SourceEdit {
             start: start as usize,
             end: end as usize,
             replacement,
+            rule,
+            title,
             description: description.into(),
+            why_it_matters,
+            suggested_improvement,
+            safety,
         });
     }
 
@@ -344,26 +369,28 @@ impl<'s> SimplifyVisitor<'s> {
 
     // Phase 3: simplify empty blocks only in if branches.
     fn add_empty_if_blocks(&mut self, statement: &IfStatement<'_>) {
-        if let Statement::BlockStatement(block) = &statement.consequent {
-            if block.body.is_empty() && !self.has_comments(block.span.start, block.span.end) {
-                self.push_edit(
-                    block.span.start,
-                    block.span.end,
-                    ";".into(),
-                    "Simplified empty if block",
-                );
-            }
+        if let Statement::BlockStatement(block) = &statement.consequent
+            && block.body.is_empty()
+            && !self.has_comments(block.span.start, block.span.end)
+        {
+            self.push_edit(
+                block.span.start,
+                block.span.end,
+                ";".into(),
+                "Simplified empty if block",
+            );
         }
 
-        if let Some(Statement::BlockStatement(block)) = &statement.alternate {
-            if block.body.is_empty() && !self.has_comments(block.span.start, block.span.end) {
-                self.push_edit(
-                    block.span.start,
-                    block.span.end,
-                    ";".into(),
-                    "Simplified empty else block",
-                );
-            }
+        if let Some(Statement::BlockStatement(block)) = &statement.alternate
+            && block.body.is_empty()
+            && !self.has_comments(block.span.start, block.span.end)
+        {
+            self.push_edit(
+                block.span.start,
+                block.span.end,
+                ";".into(),
+                "Simplified empty else block",
+            );
         }
     }
 
@@ -490,10 +517,10 @@ impl<'a> VisitMut<'a> for SimplifyVisitor<'_> {
 
         self.visit_statement(&mut statement.consequent);
 
-        if let Some(alternate) = &mut statement.alternate {
-            if !matches!(alternate, Statement::IfStatement(_)) {
-                self.visit_statement(alternate);
-            }
+        if let Some(alternate) = &mut statement.alternate
+            && !matches!(alternate, Statement::IfStatement(_))
+        {
+            self.visit_statement(alternate);
         }
     }
 
@@ -524,11 +551,89 @@ impl<'a> VisitMut<'a> for SimplifyVisitor<'_> {
     }
 }
 
-pub fn apply(
+fn classify_rule(
+    description: &str,
+) -> (&'static str, &'static str, &'static str, &'static str, SafetyLevel) {
+    match description {
+        "Merged nested if statements using logical AND" => (
+            "merge-nested-if",
+            "Nested if statements merged",
+            "Single-child nested conditionals add indentation without introducing an extra branch.",
+            "Combine conditions with `&&` so short-circuit evaluation order stays identical.",
+            SafetyLevel::Safe,
+        ),
+        "Removed redundant double negation in if condition" => (
+            "remove-double-negation",
+            "Redundant double negation removed",
+            "An `if` statement already coerces its test expression to boolean, so `!!` adds visual noise.",
+            "Use the inner expression directly inside the `if` condition.",
+            SafetyLevel::Safe,
+        ),
+        "Simplified safe boolean comparison" => (
+            "simplify-boolean-comparison",
+            "Redundant boolean comparison simplified",
+            "Comparing a known boolean expression to `true` or `false` adds indirection without clarifying type.",
+            "Use the boolean expression directly (or negate it with `!`).",
+            SafetyLevel::Safe,
+        ),
+        "Simplified boolean return branches" => (
+            "simplify-boolean-return",
+            "Boolean return branches simplified",
+            "Returning `true` and `false` from opposite branches obscures that the function returns the coerced condition.",
+            "Return `!!(condition)` or `!(condition)` directly to preserve boolean return type.",
+            SafetyLevel::Safe,
+        ),
+        "Simplified boolean conditional expression" => (
+            "simplify-boolean-ternary",
+            "Boolean ternary expression simplified",
+            "A ternary returning literal `true`/`false` duplicates boolean coercion.",
+            "Replace with `!!(condition)` or `!(condition)` to preserve boolean output.",
+            SafetyLevel::Safe,
+        ),
+        "Simplified empty if block" | "Simplified empty else block" => (
+            "empty-if-block",
+            "Empty conditional block replaced with semicolon",
+            "Replacing `{}` with `;` shortens code but can hurt readability and conceal unintended no-op branches.",
+            "Review whether this empty branch is intentional or should be removed along with its condition.",
+            SafetyLevel::Review,
+        ),
+        "Removed unnecessary block from if branch"
+        | "Removed unnecessary block from else branch" => (
+            "single-statement-block",
+            "Single-statement block braces removed",
+            "Omitting braces reduces vertical lines but can make future edits error-prone and conflict with team style guides.",
+            "Keep braces if your codebase enforces explicit blocks for safety and diff clarity.",
+            SafetyLevel::Review,
+        ),
+        "Changed immutable let declaration to const" => (
+            "let-to-const",
+            "Immutable let changed to const",
+            "Using `const` for bindings that are never reassigned communicates intent and prevents accidental reassignment.",
+            "Declare non-reassigned bindings with `const`.",
+            SafetyLevel::Safe,
+        ),
+        "Simplified redundant boolean logical expression" => (
+            "simplify-logical-literal",
+            "Logical expression with literal boolean simplified",
+            "A leading `true`/`false` literal in `&&` or `||` fixes the short-circuit outcome statically.",
+            "Replace with the effective operand or constant boolean value.",
+            SafetyLevel::Safe,
+        ),
+        _ => (
+            "ast-simplification",
+            "AST simplification applied",
+            "Reduces unnecessary syntactic complexity while preserving validated AST structure.",
+            "Review the diff to verify the change matches your intent.",
+            SafetyLevel::Review,
+        ),
+    }
+}
+
+pub(super) fn apply_detailed(
     source: &str,
     program: &mut Program<'_>,
     immutable_declarations: &HashSet<usize>,
-) -> (String, Vec<String>) {
+) -> (String, Vec<AppliedTransformation>) {
     let mut visitor = SimplifyVisitor {
         source,
         immutable_declarations,
@@ -554,7 +659,7 @@ pub fn apply(
         .filter_map(|(edit, keep)| keep.then_some(edit))
         .collect();
 
-    safe_edits.sort_unstable_by(|a, b| b.start.cmp(&a.start));
+    safe_edits.sort_unstable_by_key(|a| std::cmp::Reverse(a.start));
 
     let mut output = source.to_string();
     let mut transformations = Vec::with_capacity(safe_edits.len());
@@ -569,8 +674,32 @@ pub fn apply(
         }
 
         output.replace_range(edit.start..edit.end, &edit.replacement);
-        transformations.push(edit.description);
+        transformations.push(AppliedTransformation {
+            start: edit.start,
+            end: edit.end,
+            rule: edit.rule.to_string(),
+            title: edit.title.to_string(),
+            description: edit.description,
+            why_it_matters: edit.why_it_matters.to_string(),
+            suggested_improvement: edit.suggested_improvement.to_string(),
+            safety: edit.safety,
+        });
     }
 
+    transformations.sort_by_key(|item| (item.start, item.end));
     (output, transformations)
 }
+
+pub fn apply(
+    source: &str,
+    program: &mut Program<'_>,
+    immutable_declarations: &HashSet<usize>,
+) -> (String, Vec<String>) {
+    let (output, detailed) = apply_detailed(source, program, immutable_declarations);
+    let descriptions = detailed.into_iter().map(|item| item.description).collect();
+    (output, descriptions)
+}
+
+#[cfg(test)]
+#[path = "tests/rules.rs"]
+mod tests;

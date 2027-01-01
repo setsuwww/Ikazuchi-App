@@ -54,6 +54,7 @@ export function useSimplify() {
   const simplifyingAll = ref(false);
   const cancelRequested = ref(false);
   const uiError = ref("");
+  let snippetCounter = 0;
 
   const simplifyProgress = reactive({
     completed: 0,
@@ -112,7 +113,9 @@ export function useSimplify() {
   );
 
   const hasSimplifiedFiles = computed(() =>
-    files.value.some((file) => Boolean(file.simplifiedContent)),
+    files.value.some(
+      (file) => !file.isSnippet && Boolean(file.simplifiedContent),
+    ),
   );
 
   const displayProgress = computed(() => {
@@ -170,8 +173,12 @@ export function useSimplify() {
 
   watch(batchFiles, async (paths) => {
     const pathSet = new Set(paths);
-    let nextFiles = files.value.filter((file) => pathSet.has(file.path));
-    const existingPathSet = new Set(nextFiles.map((file) => file.path));
+    let nextFiles = files.value.filter(
+      (file) => file.isSnippet || pathSet.has(file.path),
+    );
+    const existingPathSet = new Set(
+      nextFiles.filter((file) => !file.isSnippet).map((file) => file.path),
+    );
 
     if (
       activeId.value &&
@@ -200,11 +207,17 @@ export function useSimplify() {
           name,
           extension,
           language: LANGUAGE_LABELS[extension] ?? "javascript",
+          isSnippet: false,
           originalContent: content,
           content,
           simplifiedContent: "",
           originalSize: getByteLength(content),
           simplifiedSize: 0,
+          findings: [],
+          diff: [],
+          validation: null,
+          hasAnalyzed: false,
+          unchanged: false,
           status: "idle",
           error: "",
           modified: false,
@@ -237,13 +250,77 @@ export function useSimplify() {
     activeId.value = id;
   }
 
+  function handleCreateSnippet(extension = "js") {
+    if (isBusy.value) return;
+
+    snippetCounter += 1;
+    const safeExt = SIMPLIFY_EXTENSION_SET.has(extension) ? extension : "js";
+    const entry = {
+      id: crypto.randomUUID(),
+      path: `In-memory snippet #${snippetCounter}`,
+      name: `snippet-${snippetCounter}.${safeExt}`,
+      extension: safeExt,
+      language: LANGUAGE_LABELS[safeExt] ?? "javascript",
+      isSnippet: true,
+      originalContent: "",
+      content: "",
+      simplifiedContent: "",
+      originalSize: 0,
+      simplifiedSize: 0,
+      findings: [],
+      diff: [],
+      validation: null,
+      hasAnalyzed: false,
+      unchanged: false,
+      status: "idle",
+      error: "",
+      modified: false,
+    };
+
+    files.value = [...files.value, entry];
+    activeId.value = entry.id;
+    uiError.value = "";
+  }
+
+  function handleChangeLanguage(extension) {
+    if (!activeFile.value?.isSnippet || isBusy.value) return;
+    if (!SIMPLIFY_EXTENSION_SET.has(extension)) return;
+
+    updateFileEntry(activeFile.value.id, (file) => {
+      const stem = file.name.replace(/\.[^.]+$/, "");
+      return {
+        extension,
+        name: `${stem}.${extension}`,
+        language: LANGUAGE_LABELS[extension] ?? "javascript",
+        findings: [],
+        diff: [],
+        validation: null,
+        hasAnalyzed: false,
+        unchanged: false,
+        status: "idle",
+        error: "",
+      };
+    });
+  }
+
   function handleRemoveFile(file) {
+    if (file.isSnippet) {
+      const nextFiles = files.value.filter((item) => item.id !== file.id);
+      files.value = nextFiles;
+      if (activeId.value === file.id) {
+        activeId.value = nextFiles[0]?.id ?? "";
+      }
+      return;
+    }
+
     batch.removeFile(file.path);
   }
 
   function handleClearAll() {
     commitSimplifyProgress.cancel();
     batch.clearFiles();
+    files.value = [];
+    activeId.value = "";
     uiError.value = "";
     Object.assign(simplifyProgress, {
       completed: 0,
@@ -261,14 +338,21 @@ export function useSimplify() {
       content: value,
       originalSize: getByteLength(value),
       modified: value !== file.originalContent,
+      hasAnalyzed: false,
+      findings: [],
+      diff: [],
+      validation: null,
+      unchanged: false,
+      status: file.simplifiedContent ? file.status : "idle",
     }));
   }
 
   function handleSimplifiedChange(value) {
     if (!activeFile.value) return;
-    updateFileEntry(activeFile.value.id, () => ({
+    updateFileEntry(activeFile.value.id, (file) => ({
       simplifiedContent: value,
       simplifiedSize: getByteLength(value),
+      unchanged: value === file.content,
     }));
   }
 
@@ -278,6 +362,13 @@ export function useSimplify() {
       content: file.originalContent,
       originalSize: getByteLength(file.originalContent),
       modified: false,
+      hasAnalyzed: false,
+      findings: [],
+      diff: [],
+      validation: null,
+      unchanged: false,
+      status: "idle",
+      error: "",
     }));
   }
 
@@ -299,6 +390,11 @@ export function useSimplify() {
       updateFileEntry(target.id, () => ({
         simplifiedContent: result.simplifiedCode,
         simplifiedSize: getByteLength(result.simplifiedCode),
+        findings: Array.isArray(result.findings) ? result.findings : [],
+        diff: Array.isArray(result.diff) ? result.diff : [],
+        validation: result.validation ?? null,
+        hasAnalyzed: true,
+        unchanged: result.simplifiedCode === target.content,
         status: "simplified",
         error: "",
       }));
@@ -359,6 +455,11 @@ export function useSimplify() {
 
         file.simplifiedContent = result.simplifiedCode;
         file.simplifiedSize = getByteLength(result.simplifiedCode);
+        file.findings = Array.isArray(result.findings) ? result.findings : [];
+        file.diff = Array.isArray(result.diff) ? result.diff : [];
+        file.validation = result.validation ?? null;
+        file.hasAnalyzed = true;
+        file.unchanged = result.simplifiedCode === file.content;
         file.status = "simplified";
         file.error = "";
         localProgress.succeeded += 1;
@@ -379,10 +480,12 @@ export function useSimplify() {
   }
 
   function handleApplyAll() {
-    if (!files.value.length || isBusy.value) return;
+    if (!hasSimplifiedFiles.value || isBusy.value || !batchFiles.value.length) {
+      return;
+    }
 
     files.value = files.value.map((file) => {
-      if (!file.simplifiedContent) return file;
+      if (file.isSnippet || !file.simplifiedContent) return file;
       return {
         ...file,
         content: file.simplifiedContent,
@@ -443,6 +546,8 @@ export function useSimplify() {
     handleBrowseFolder: batch.handleBrowseFolder,
     cancelConfirmation: batch.cancelConfirmation,
     handleSelectFile,
+    handleCreateSnippet,
+    handleChangeLanguage,
     handleRemoveFile,
     handleClearAll,
     handleSourceChange,

@@ -1,6 +1,6 @@
 <script setup>
 import { FileCode2, X, Trash2 } from "lucide-vue-next";
-import { getFileName, getFileExtension } from "../../lib/optimizer/formatter.js";
+import { getFileName, getFileExtension } from "../../lib/utils/format";
 
 defineProps({
     files: {

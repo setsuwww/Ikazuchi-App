@@ -2,7 +2,7 @@
 <script setup>
 import { computed } from "vue";
 
-import { formatFileSize } from "../../lib/tauri/filesystem.js";
+import { formatFileSize } from "../../lib/utils/format";
 
 const props = defineProps({
   originalSize: {

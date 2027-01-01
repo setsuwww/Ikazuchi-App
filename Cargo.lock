@@ -1764,9 +1764,7 @@ dependencies = [
 name = "ikazuchi"
 version = "0.1.0"
 dependencies = [
- "chrono",
- "lightningcss",
- "minify-html",
+ "ikazuchi-core",
  "oxc",
  "serde",
  "serde_json",
@@ -1776,10 +1774,6 @@ dependencies = [
  "tauri-plugin-fs",
  "tauri-plugin-store",
  "tempfile",
- "tree-sitter",
- "tree-sitter-astro-next",
- "tree-sitter-svelte-ng",
- "vue-sfc",
 ]
 
 [[package]]
@@ -1789,7 +1783,6 @@ dependencies = [
  "ikazuchi-core",
  "serde",
  "serde_json",
- "tempfile",
 ]
 
 [[package]]

@@ -1,7 +1,9 @@
 <script setup>
 import { ref } from "vue";
-import { Check, ChevronLeft, ChevronRight, FileCode2, LoaderCircle, RotateCcw, WandSparkles, X } from "lucide-vue-next";
+import { Check, ChevronLeft, ChevronRight, FileCode2, LoaderCircle, Plus, RotateCcw, WandSparkles, X } from "lucide-vue-next";
 import SimplifyEditorPane from "./SimplifyEditorPane.vue";
+
+const SNIPPET_LANGUAGES = ["js", "mjs", "cjs", "jsx", "ts", "tsx"];
 
 defineProps({
   files: {
@@ -38,6 +40,8 @@ const emit = defineEmits([
   "reset",
   "simplify",
   "apply",
+  "create-snippet",
+  "change-language",
 ]);
 
 const tabStripRef = ref(null);
@@ -67,11 +71,23 @@ function scrollTabs(direction) {
         </div>
       </div>
 
-      <span
-        class="rounded-full border border-zinc-200 px-2.5 py-1 text-xs text-zinc-600"
-      >
-        {{ files.length }} tabs
-      </span>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          :disabled="disabled"
+          class="button-outline inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium"
+          @click="emit('create-snippet')"
+        >
+          <Plus :size="13" />
+          New snippet
+        </button>
+
+        <span
+          class="rounded-full border border-zinc-200 px-2.5 py-1 text-xs text-zinc-600"
+        >
+          {{ files.length }} tabs
+        </span>
+      </div>
     </div>
 
     <!-- Scrollable IDE Tabs with Left/Right Controls -->
@@ -154,9 +170,18 @@ function scrollTabs(direction) {
         No source file selected
       </p>
       <p v-once class="mt-1 max-w-sm text-xs leading-5 text-zinc-500">
-        Add files to the queue above to compare original and simplified code side
-        by side.
+        Add files to the queue above, or start a new snippet to paste and
+        analyze JS/TS code directly.
       </p>
+      <button
+        type="button"
+        :disabled="disabled"
+        class="button-primary mt-4 inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-medium"
+        @click="emit('create-snippet')"
+      >
+        <Plus :size="14" />
+        Paste code snippet
+      </button>
     </div>
 
     <!-- Editor Workspace -->
@@ -179,6 +204,23 @@ function scrollTabs(direction) {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <select
+            v-if="activeFile.isSnippet"
+            :value="activeFile.extension"
+            :disabled="disabled"
+            aria-label="Snippet language"
+            class="h-8 rounded-md border border-zinc-200 bg-white px-2 text-xs text-zinc-700 focus-visible:outline-2 focus-visible:outline-violet-600"
+            @change="emit('change-language', $event.target.value)"
+          >
+            <option
+              v-for="ext in SNIPPET_LANGUAGES"
+              :key="ext"
+              :value="ext"
+            >
+              .{{ ext }}
+            </option>
+          </select>
+
           <button
             type="button"
             :disabled="!activeFile.modified || disabled"
@@ -216,7 +258,7 @@ function scrollTabs(direction) {
               class="animate-spin"
             />
             <WandSparkles v-else :size="13" />
-            Simplify
+            Analyze &amp; Simplify
           </button>
         </div>
       </div>

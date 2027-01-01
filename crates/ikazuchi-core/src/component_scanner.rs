@@ -7,7 +7,8 @@ use serde::Serialize;
 
 use crate::{error::AppError, file_reader::read_text_file};
 
-pub const COMPONENT_SCAN_EXTENSIONS: &[&str] = &["html", "htm", "css", "js", "mjs", "cjs", "ts"];
+pub const COMPONENT_SCAN_EXTENSIONS: &[&str] =
+    &["html", "htm", "css", "js", "mjs", "cjs", "ts"];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,10 +45,15 @@ fn count_lines(content: &str) -> usize {
         return 0;
     }
 
-    content.lines().count() + usize::from(content.ends_with('\n') || content.ends_with('\r'))
+    content.lines().count()
+        + usize::from(content.ends_with('\n') || content.ends_with('\r'))
 }
 
-fn collect_component_files(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), AppError> {
+fn collect_component_files(
+    directory: &Path,
+    recursive: bool,
+    files: &mut Vec<PathBuf>,
+) -> Result<(), AppError> {
     let entries = fs::read_dir(directory).map_err(|error| {
         AppError::new(
             "FOLDER_READ_FAILED",
@@ -76,11 +82,14 @@ fn collect_component_files(directory: &Path, files: &mut Vec<PathBuf>) -> Result
         }
 
         if metadata.is_dir() {
+            if !recursive {
+                continue;
+            }
             let folder_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if matches!(folder_name, "node_modules" | ".git" | "target" | "dist") {
                 continue;
             }
-            collect_component_files(&path, files)?;
+            collect_component_files(&path, true, files)?;
             continue;
         }
 
@@ -107,6 +116,15 @@ pub fn scan_component_lines(
     threshold: usize,
     max_size_mb: u64,
 ) -> Result<ComponentScanSummary, AppError> {
+    scan_component_lines_with_scope(target, threshold, max_size_mb, true)
+}
+
+pub fn scan_component_lines_with_scope(
+    target: &str,
+    threshold: usize,
+    max_size_mb: u64,
+    recursive: bool,
+) -> Result<ComponentScanSummary, AppError> {
     if target.trim().is_empty() {
         return Err(AppError::new(
             "INVALID_TARGET_PATH",
@@ -123,7 +141,7 @@ pub fn scan_component_lines(
 
     let mut candidate_paths = Vec::new();
     if root.is_dir() {
-        collect_component_files(&root, &mut candidate_paths)?;
+        collect_component_files(&root, recursive, &mut candidate_paths)?;
         candidate_paths.sort();
     } else if root.is_file() {
         candidate_paths.push(root.clone());
@@ -201,4 +219,28 @@ pub fn scan_component_lines(
         total_lines,
         files,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::tempdir;
+
+    #[test]
+    fn scans_only_top_level_components_when_non_recursive() {
+        let temp = tempdir().unwrap();
+        let nested = temp.path().join("nested");
+        fs::create_dir_all(&nested).unwrap();
+
+        fs::write(temp.path().join("top.js"), "const a = 1;\n").unwrap();
+        fs::write(nested.join("deep.js"), "const b = 2;\n").unwrap();
+
+        let summary =
+            scan_component_lines_with_scope(temp.path().to_str().unwrap(), 500, 50, false)
+                .unwrap();
+
+        assert_eq!(summary.total_files, 1);
+        assert_eq!(summary.files[0].name, "top.js");
+    }
 }

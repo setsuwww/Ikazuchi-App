@@ -1,8 +1,8 @@
 <script setup>
 import { ref } from "vue";
 import { Files, FolderOpen, LoaderCircle } from "lucide-vue-next";
-import { pickFiles, pickFolder } from "../../lib/tauri/file-picker.js";
-import { scanFolder } from "../../lib/optimizer/service.js";
+import { pickFiles, pickFolder } from "../../lib/tauri/file-picker";
+import { scanLocalFolder } from "../../lib/tauri/commands";
 
 const emit = defineEmits(["selected", "error"]);
 
@@ -33,7 +33,7 @@ async function selectFolder() {
 
         scanning.value = true;
 
-        const paths = await scanFolder(folder);
+        const paths = await scanLocalFolder(folder);
 
         emit("selected", {
             paths,

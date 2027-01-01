@@ -14,6 +14,7 @@ import SimplifyQueueTable from "../components/simplify/SimplifyQueueTable.vue";
 import SimplifyControlsCard from "../components/simplify/SimplifyControlsCard.vue";
 import SimplifySummaryMetrics from "../components/simplify/SimplifySummaryMetrics.vue";
 import SimplifyIdeWorkspace from "../components/simplify/SimplifyIdeWorkspace.vue";
+import SimplifyReportPanel from "../components/simplify/SimplifyReportPanel.vue";
 
 const {
   files,
@@ -47,6 +48,8 @@ const {
   handleBrowseFolder,
   cancelConfirmation,
   handleSelectFile,
+  handleCreateSnippet,
+  handleChangeLanguage,
   handleRemoveFile,
   handleClearAll,
   handleSourceChange,
@@ -66,8 +69,8 @@ const {
     <PageHeader
       :icon="WandSparkles"
       title="Code Simplify"
-      subtitle="Analyze and simplify your source code locally while preserving its behavior."
-      badge="AST-powered analysis"
+      subtitle="Analyze complexity, apply safe simplifications, inspect diffs, and verify validation status locally."
+      badge="Analyze · Simplify · Diff · Validate"
     />
 
     <div class="space-y-5">
@@ -156,6 +159,17 @@ const {
         @reset="handleResetActive"
         @simplify="handleSimplifyActive"
         @apply="handleApplyActive"
+        @create-snippet="handleCreateSnippet"
+        @change-language="handleChangeLanguage"
+      />
+
+      <SimplifyReportPanel
+        v-if="activeFile?.hasAnalyzed"
+        :file-name="activeFile.name"
+        :findings="activeFile.findings"
+        :diff="activeFile.diff"
+        :validation="activeFile.validation"
+        :unchanged="activeFile.unchanged"
       />
 
       <BatchResultList

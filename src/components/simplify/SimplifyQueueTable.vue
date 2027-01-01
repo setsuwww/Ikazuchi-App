@@ -80,6 +80,8 @@ function getSavedPercent(file) {
             :key="file.id"
             v-memo="[
               file.id === activeId,
+              file.name,
+              file.extension,
               file.status,
               file.simplifiedSize,
               file.originalSize,

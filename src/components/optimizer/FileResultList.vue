@@ -1,6 +1,6 @@
 <script setup>
 import { FileCode2, CheckCircle2, XCircle, Ban } from "lucide-vue-next";
-import { formatFileSize, formatPercentage, getFileName } from "../../lib/optimizer/formatter.js";
+import { formatFileSize, formatPercentage, getFileName } from "../../lib/utils/format";
 
 defineProps({
     results: {
