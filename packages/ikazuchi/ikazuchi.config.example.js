@@ -4,7 +4,7 @@ export default {
   branding: {
     showBanner: true,
     label: "IKAZUCHI",
-    symbol: "⚡",
+    symbol: "◆",
     accent: "violet", // "violet" | "amber" | "cyan" | "emerald"
     icon: "./node_modules/ikz/assets/ikazuchi-icon.svg",
   },

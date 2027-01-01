@@ -57,24 +57,13 @@ pub struct ValidationCheck {
     pub detail: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ValidationSummary {
     pub syntax_valid: bool,
     pub semantic_valid: bool,
     pub checks: Vec<ValidationCheck>,
     pub unverified_assumptions: Vec<String>,
-}
-
-impl Default for ValidationSummary {
-    fn default() -> Self {
-        Self {
-            syntax_valid: false,
-            semantic_valid: false,
-            checks: Vec::new(),
-            unverified_assumptions: Vec::new(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize)]

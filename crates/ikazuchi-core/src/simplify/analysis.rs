@@ -76,6 +76,16 @@ fn boolean_return_value(statement: &Statement<'_>) -> Option<bool> {
     Some(boolean.value)
 }
 
+struct FindingDetails<'a> {
+    rule: &'a str,
+    title: &'a str,
+    description: String,
+    why_it_matters: &'a str,
+    suggested_improvement: &'a str,
+    start: u32,
+    end: u32,
+}
+
 struct ReviewFindingCollector<'s> {
     source: &'s str,
     starts: &'s [usize],
@@ -84,25 +94,23 @@ struct ReviewFindingCollector<'s> {
 }
 
 impl ReviewFindingCollector<'_> {
-    fn push_finding(
-        &mut self,
-        rule: &str,
-        title: &str,
-        description: String,
-        why_it_matters: &str,
-        suggested_improvement: &str,
-        start: u32,
-        end: u32,
-    ) {
-        let location = span_to_location(self.source, self.starts, start as usize, end as usize);
-        let id = format!("{rule}-{}-{}", location.line, location.column);
+    fn push_finding(&mut self, details: FindingDetails<'_>) {
+        let location = span_to_location(
+            self.source,
+            self.starts,
+            details.start as usize,
+            details.end as usize,
+        );
+
+        let id = format!("{}-{}-{}", details.rule, location.line, location.column);
+
         self.findings.push(AnalysisFinding {
             id,
-            rule: rule.to_string(),
-            title: title.to_string(),
-            description,
-            why_it_matters: why_it_matters.to_string(),
-            suggested_improvement: suggested_improvement.to_string(),
+            rule: details.rule.to_string(),
+            title: details.title.to_string(),
+            description: details.description,
+            why_it_matters: details.why_it_matters.to_string(),
+            suggested_improvement: details.suggested_improvement.to_string(),
             safety: SafetyLevel::Review,
             applied: false,
             location: Some(location),
@@ -135,23 +143,24 @@ impl ReviewFindingCollector<'_> {
             .source
             .get(operand.span().start as usize..operand.span().end as usize)
             .unwrap_or("expression");
+
         let op_text = if binary.operator == BinaryOperator::StrictEquality {
             "==="
         } else {
             "!=="
         };
 
-        self.push_finding(
-            "opaque-boolean-comparison",
-            "Explicit boolean comparison on unverified type",
-            format!(
+        self.push_finding(FindingDetails {
+            rule: "opaque-boolean-comparison",
+            title: "Explicit boolean comparison on unverified type",
+            description: format!(
                 "Condition compares `{operand_text}` using `{op_text} {literal_value}`, whose runtime type cannot be proven boolean from syntax alone."
             ),
-            "Removing strict boolean comparisons on non-boolean values (such as numbers, strings, or objects) changes runtime behavior.",
-            "Keep the explicit comparison unless you confirm the value is strictly boolean, or narrow it explicitly.",
-            binary.span.start,
-            binary.span.end,
-        );
+            why_it_matters: "Removing strict boolean comparisons on non-boolean values (such as numbers, strings, or objects) changes runtime behavior.",
+            suggested_improvement: "Keep the explicit comparison unless you confirm the value is strictly boolean, or narrow it explicitly.",
+            start: binary.span.start,
+            end: binary.span.end,
+        });
     }
 
     fn check_identical_boolean_branches(&mut self, statement: &IfStatement<'_>) {
@@ -168,17 +177,17 @@ impl ReviewFindingCollector<'_> {
         };
 
         if consequent_value == alternate_value {
-            self.push_finding(
-                "identical-boolean-branch",
-                "Both branches return the same boolean literal",
-                format!(
+            self.push_finding(FindingDetails {
+                rule: "identical-boolean-branch",
+                title: "Both branches return the same boolean literal",
+                description: format!(
                     "Both the `if` and `else` branches return `{consequent_value}`."
                 ),
-                "Identical branches often hide a logic mistake, or the condition may exist only for its side effects.",
-                "Verify the intended return values and confirm whether the condition performs side effects before simplifying.",
-                statement.span.start,
-                statement.span.end,
-            );
+                why_it_matters: "Identical branches often hide a logic mistake, or the condition may exist only for its side effects.",
+                suggested_improvement: "Verify the intended return values and confirm whether the condition performs side effects before simplifying.",
+                start: statement.span.start,
+                end: statement.span.end,
+            });
         }
     }
 }
@@ -188,18 +197,18 @@ impl<'a> Visit<'a> for ReviewFindingCollector<'_> {
         self.if_depth += 1;
 
         if self.if_depth >= DEEP_NESTING_THRESHOLD {
-            self.push_finding(
-                "deep-nesting",
-                "Deeply nested conditional block",
-                format!(
+            self.push_finding(FindingDetails {
+                rule: "deep-nesting",
+                title: "Deeply nested conditional block",
+                description: format!(
                     "Conditional nesting reached depth {} at this branch.",
                     self.if_depth
                 ),
-                "Deeply nested branches increase cognitive load and make edge cases harder to trace and test.",
-                "Consider guard clauses (early returns) or extracting cohesive helper functions where behavior stays identical.",
-                statement.span.start,
-                statement.span.end,
-            );
+                why_it_matters: "Deeply nested branches increase cognitive load and make edge cases harder to trace and test.",
+                suggested_improvement: "Consider guard clauses (early returns) or extracting cohesive helper functions where behavior stays identical.",
+                start: statement.span.start,
+                end: statement.span.end,
+            });
         }
 
         self.check_opaque_boolean_comparison(&statement.test);
@@ -227,18 +236,18 @@ impl<'a> Visit<'a> for ReviewFindingCollector<'_> {
             (&expression.consequent, &expression.alternate)
             && consequent.value == alternate.value
         {
-            self.push_finding(
-                "identical-boolean-ternary",
-                "Ternary branches return the same boolean literal",
-                format!(
+            self.push_finding(FindingDetails {
+                rule: "identical-boolean-ternary",
+                title: "Ternary branches return the same boolean literal",
+                description: format!(
                     "Both branches of the conditional expression evaluate to `{}`.",
                     consequent.value
                 ),
-                "Redundant conditional branches obscure intent and may mask a bug or a side-effect-only test expression.",
-                "Confirm whether the condition has side effects or if one branch should return the opposite boolean.",
-                expression.span.start,
-                expression.span.end,
-            );
+                why_it_matters: "Redundant conditional branches obscure intent and may mask a bug or a side-effect-only test expression.",
+                suggested_improvement: "Confirm whether the condition has side effects or if one branch should return the opposite boolean.",
+                start: expression.span.start,
+                end: expression.span.end,
+            });
         }
 
         self.visit_expression(&expression.test);
@@ -258,6 +267,7 @@ pub(super) fn collect_review_findings(
         if_depth: 0,
         findings: Vec::new(),
     };
+
     collector.visit_program(program);
     collector.findings
 }
@@ -347,6 +357,7 @@ pub(super) fn compute_line_diff(original: &str, modified: &str) -> Vec<DiffLine>
 fn compute_prefix_suffix_diff(orig_lines: &[&str], mod_lines: &[&str]) -> Vec<DiffLine> {
     let mut prefix = 0usize;
     let min_len = orig_lines.len().min(mod_lines.len());
+
     while prefix < min_len && orig_lines[prefix] == mod_lines[prefix] {
         prefix += 1;
     }
@@ -359,32 +370,39 @@ fn compute_prefix_suffix_diff(orig_lines: &[&str], mod_lines: &[&str]) -> Vec<Di
     }
 
     let mut diff = Vec::new();
-    for idx in 0..prefix {
+
+    for (idx, line) in orig_lines.iter().enumerate().take(prefix) {
         diff.push(DiffLine {
             kind: "context".to_string(),
             original_line: Some(idx + 1),
             modified_line: Some(idx + 1),
-            content: orig_lines[idx].to_string(),
+            content: (*line).to_string(),
         });
     }
-    for idx in prefix..orig_lines.len().saturating_sub(suffix) {
+
+    let orig_end = orig_lines.len().saturating_sub(suffix);
+    for (idx, line) in orig_lines.iter().enumerate().take(orig_end).skip(prefix) {
         diff.push(DiffLine {
             kind: "removed".to_string(),
             original_line: Some(idx + 1),
             modified_line: None,
-            content: orig_lines[idx].to_string(),
+            content: (*line).to_string(),
         });
     }
-    for idx in prefix..mod_lines.len().saturating_sub(suffix) {
+
+    let mod_end = mod_lines.len().saturating_sub(suffix);
+    for (idx, line) in mod_lines.iter().enumerate().take(mod_end).skip(prefix) {
         diff.push(DiffLine {
             kind: "added".to_string(),
             original_line: None,
             modified_line: Some(idx + 1),
-            content: mod_lines[idx].to_string(),
+            content: (*line).to_string(),
         });
     }
+
     let orig_tail_start = orig_lines.len().saturating_sub(suffix);
     let mod_tail_start = mod_lines.len().saturating_sub(suffix);
+
     for offset in 0..suffix {
         diff.push(DiffLine {
             kind: "context".to_string(),
@@ -393,6 +411,7 @@ fn compute_prefix_suffix_diff(orig_lines: &[&str], mod_lines: &[&str]) -> Vec<Di
             content: orig_lines[orig_tail_start + offset].to_string(),
         });
     }
+
     diff
 }
 

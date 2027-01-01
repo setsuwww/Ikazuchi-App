@@ -52,7 +52,7 @@ export default {
   branding: {
     showBanner: true,
     label: "IKAZUCHI",
-    symbol: "⚡",
+    symbol: "◆",
     accent: "violet",
     icon: "./node_modules/ikz/assets/ikazuchi-icon.svg",
   },
@@ -88,7 +88,7 @@ function printBanner(config, command) {
     return;
   }
 
-  const symbol = branding.symbol || "⚡";
+  const symbol = branding.symbol || "◆";
   const label = branding.label || "IKAZUCHI";
   const accentCode = ACCENT_COLORS[branding.accent] || ANSI.violet;
   const labelStyle = supportsColor()
@@ -129,7 +129,7 @@ function printBanner(config, command) {
     )}`,
   );
 
-  console.log(`   ${white}/( ${bolt}⚡${reset}${white} )\\${bolt}~${reset}`);
+  console.log(`   ${white}/( ${bolt}◆${reset}${white} )\\${bolt}~${reset}`);
   console.log();
 }
 

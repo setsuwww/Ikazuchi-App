@@ -31,6 +31,46 @@ const DEFAULT_IGNORE_DIRS: &[&str] = &[
     ".svelte-kit",
 ];
 
+const RESET: &str = "\x1b[0m";
+const BOLD: &str = "\x1b[1m";
+const DIM: &str = "\x1b[2m";
+
+const VIOLET: &str = "\x1b[38;2;139;92;246m";
+const LIGHT_VIOLET: &str = "\x1b[38;2;196;181;253m";
+const CYAN: &str = "\x1b[38;2;34;211;238m";
+const GREEN: &str = "\x1b[38;2;74;222;128m";
+const YELLOW: &str = "\x1b[38;2;250;204;21m";
+const RED: &str = "\x1b[38;2;248;113;113m";
+const WHITE: &str = "\x1b[38;2;241;245;249m";
+
+fn supports_color() -> bool {
+    std::io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none()
+}
+
+fn paint(text: &str, color: &str) -> String {
+    if supports_color() {
+        format!("{color}{text}{RESET}")
+    } else {
+        text.to_string()
+    }
+}
+
+fn paint_bold(text: &str, color: &str) -> String {
+    if supports_color() {
+        format!("{BOLD}{color}{text}{RESET}")
+    } else {
+        text.to_string()
+    }
+}
+
+fn paint_stderr(text: &str, color: &str) -> String {
+    if std::io::stderr().is_terminal() && env::var_os("NO_COLOR").is_none() {
+        format!("{color}{text}{RESET}")
+    } else {
+        text.to_string()
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BatchCommand {
     Optimize,
@@ -185,45 +225,121 @@ fn resolve_optional_canonical(path: Option<&str>) -> Option<PathBuf> {
 }
 
 fn print_help() {
+    println!();
+
     println!(
-        "Ikazuchi CLI v{VERSION} — Fast code optimizer, AST simplifier & component scanner
-
-USAGE:
-  ikz <command> [options]
-
-COMMANDS:
-  optimize <target>     Minify HTML, CSS, JS, Vue, Svelte, Astro, and JSON files
-  simplify <target>     Simplify JavaScript/TypeScript AST patterns
-  components <target>   Scan line counts across UI & script files
-  history               View or clear saved optimization history
-
-TARGET SELECTORS (for optimize, simplify, components):
-  <folder>::all         Scan folder recursively (all nested subfolders)
-  <folder>::file        Scan top-level files inside folder only (non-recursive), or a single file
-
-COMMON OPTIONS:
-  -o, --output <path>   Output directory (or JSON report path for `components`)
-  -m, --mode <mode>     directory | preserve_structure | overwrite_source
-  --max-size <mb>       Max readable file size in MB (default: {DEFAULT_MAX_SIZE_MB})
-  --threshold <lines>   Warning line limit for `components` (default: {DEFAULT_THRESHOLD})
-  --ignore <dirs>       Comma-separated directory names to skip
-  --data-dir <dir>      Custom directory for history.json storage
-  --limit <n>           Maximum number of history entries to display
-  --clear               Clear all saved history entries
-  --json                Emit machine-readable JSON output
-  -h, --help            Show help message
-  -V, --version         Show CLI version"
+        "  {} {}",
+        paint_bold("IKAZUCHI CLI", VIOLET),
+        paint(&format!("v{VERSION}"), DIM)
     );
+
+    println!(
+        "  {}",
+        paint("Simplify Code. Preserve Behavior.", LIGHT_VIOLET)
+    );
+
+    println!();
+
+    println!("  {}", paint_bold("USAGE", CYAN));
+    println!("    {}", paint_bold("ikz", WHITE));
+    println!("    {}", paint("<command> [options]", DIM));
+
+    println!();
+    println!("  {}", paint_bold("COMMANDS", CYAN));
+
+    let commands = [
+        (
+            "optimize <target>",
+            "Minify HTML, CSS, JS, Vue, Svelte, Astro, and JSON files",
+        ),
+        (
+            "simplify <target>",
+            "Simplify JavaScript/TypeScript AST patterns",
+        ),
+        (
+            "components <target>",
+            "Scan line counts across UI & script files",
+        ),
+        ("history", "View or clear saved optimization history"),
+    ];
+
+    for (command, description) in commands {
+        println!(
+            "    {:<25} {}",
+            paint_bold(command, WHITE),
+            paint(description, DIM)
+        );
+    }
+
+    println!();
+    println!("  {}", paint_bold("TARGET SELECTORS", CYAN));
+
+    let selectors = [
+        (
+            "<folder>::all",
+            "Scan folder recursively (all nested subfolders)",
+        ),
+        (
+            "<folder>::file",
+            "Scan top-level files only, or a single file",
+        ),
+    ];
+
+    for (selector, description) in selectors {
+        println!(
+            "    {:<25} {}",
+            paint_bold(selector, LIGHT_VIOLET),
+            paint(description, DIM)
+        );
+    }
+
+    println!();
+    println!("  {}", paint_bold("COMMON OPTIONS", CYAN));
+
+    let options = [
+        (
+            "-o, --output <path>",
+            "Output directory or JSON report path",
+        ),
+        (
+            "-m, --mode <mode>",
+            "directory | preserve_structure | overwrite_source",
+        ),
+        ("--max-size <mb>", "Maximum readable file size"),
+        ("--threshold <lines>", "Warning line limit for components"),
+        ("--ignore <dirs>", "Comma-separated directory names to skip"),
+        ("--data-dir <dir>", "Custom history storage directory"),
+        ("--limit <n>", "Maximum history entries to display"),
+        ("--clear", "Clear all saved history entries"),
+        ("--json", "Emit machine-readable JSON output"),
+        ("-h, --help", "Show help message"),
+        ("-V, --version", "Show CLI version"),
+    ];
+
+    for (option, description) in options {
+        println!(
+            "    {:<25} {}",
+            paint_bold(option, WHITE),
+            paint(description, DIM)
+        );
+    }
+
+    println!();
+    println!(
+        "  {} {}",
+        paint("⚡", YELLOW),
+        paint("Built with Rust. Made for cleaner code.", DIM)
+    );
+    println!();
 }
 
 fn print_error(message: &str, json_mode: bool) {
-    if json_mode {
-        if let Ok(serialized) = serde_json::to_string(&CliErrorOutput { error: message }) {
-            eprintln!("{serialized}");
-            return;
-        }
+    if json_mode && let Ok(serialized) = serde_json::to_string(&CliErrorOutput { error: message }) {
+        eprintln!("{serialized}");
+        return;
     }
-    eprintln!("Error: {message}");
+
+    eprintln!("{} {}", paint_stderr("✖ ERROR", RED), message);
 }
 
 fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool)> {
@@ -392,17 +508,37 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
                     .file_name()
                     .and_then(|n| n.to_str())
                     .unwrap_or(&item.source_path);
+
                 match item.status.as_str() {
                     "success" => {
                         let saved = item.saved_percentage.unwrap_or(0.0);
-                        println!("[{completed}/{total}] OK   {file_name} (-{saved:.1}%)");
+
+                        println!(
+                            "  {} {} {} {}",
+                            paint_bold("✔", GREEN),
+                            paint(&format!("[{completed}/{total}]"), DIM),
+                            paint_bold(file_name, WHITE),
+                            paint(&format!("(-{saved:.1}%)"), GREEN)
+                        );
                     }
                     "failed" => {
                         let err = item.error.as_deref().unwrap_or("Unknown error");
-                        eprintln!("[{completed}/{total}] FAIL {file_name}: {err}");
+
+                        eprintln!(
+                            "  {} {} {} — {}",
+                            paint_bold("✖", RED),
+                            paint(&format!("[{completed}/{total}]"), DIM),
+                            paint_bold(file_name, WHITE),
+                            paint_stderr(err, RED)
+                        );
                     }
                     _ => {
-                        println!("[{completed}/{total}] SKIP {file_name}");
+                        println!(
+                            "  {} {} {}",
+                            paint_bold("○", YELLOW),
+                            paint(&format!("[{completed}/{total}]"), DIM),
+                            paint(file_name, WHITE)
+                        );
                     }
                 }
             }
@@ -465,17 +601,45 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
         println!("{json}");
     } else {
         println!();
+
         println!(
-            "Done ({}) — {} total | {} succeeded | {} failed | saved {} bytes",
-            command.as_str(),
-            batch_res.total_files,
-            batch_res.succeeded,
-            batch_res.failed,
-            total_saved_bytes
+            "  {} {}",
+            paint_bold("✔ COMPLETED", GREEN),
+            paint(&format!("({})", command.as_str()), DIM)
         );
+
+        println!();
+
+        println!(
+            "  {} {}",
+            paint("Files", DIM),
+            paint_bold(&batch_res.total_files.to_string(), WHITE)
+        );
+
+        println!(
+            "  {} {}",
+            paint("Succeeded", DIM),
+            paint_bold(&batch_res.succeeded.to_string(), GREEN)
+        );
+
+        println!(
+            "  {} {}",
+            paint("Failed", DIM),
+            paint_bold(&batch_res.failed.to_string(), RED)
+        );
+
+        println!(
+            "  {} {} bytes",
+            paint("Saved", DIM),
+            paint_bold(&total_saved_bytes.to_string(), CYAN)
+        );
+
         if let Some(out) = resolved_output_dir {
-            println!("Output directory: {out}");
+            println!();
+            println!("  {} {}", paint("Output", DIM), paint(&out, LIGHT_VIOLET));
         }
+
+        println!();
     }
 
     Ok(())
@@ -489,11 +653,11 @@ fn write_component_report(output_arg: &str, json_body: &str) -> Result<PathBuf, 
         target_path.join("components-report.json")
     };
 
-    if let Some(parent) = report_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .map_err(|err| format!("Failed to create report directory: {err}"))?;
-        }
+    if let Some(parent) = report_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("Failed to create report directory: {err}"))?;
     }
 
     fs::write(&report_path, json_body)
@@ -618,26 +782,67 @@ fn run_components(args: &[String]) -> Result<(), (String, bool)> {
     if json_mode {
         println!("{json_pretty}");
     } else {
+        println!();
+
         println!(
-            "Components Scan (threshold: {} lines) — {} files | {} safe | {} warnings | {} failed | {} total lines",
-            summary.threshold,
-            summary.total_files,
-            summary.safe,
-            summary.warnings,
-            summary.failed,
-            summary.total_lines
+            "  {} {}",
+            paint_bold("COMPONENT SCANNER", VIOLET),
+            paint(&format!("threshold: {} lines", summary.threshold), DIM)
         );
+
+        println!(
+            "  {}",
+            paint("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", VIOLET)
+        );
+
+        println!();
+
+        println!(
+            "  {} {}   {} {}   {} {}   {} {}",
+            paint("FILES", DIM),
+            paint_bold(&summary.total_files.to_string(), WHITE),
+            paint("SAFE", DIM),
+            paint_bold(&summary.safe.to_string(), GREEN),
+            paint("WARN", DIM),
+            paint_bold(&summary.warnings.to_string(), YELLOW),
+            paint("FAILED", DIM),
+            paint_bold(&summary.failed.to_string(), RED),
+        );
+
+        println!(
+            "  {} {}",
+            paint("TOTAL LINES", DIM),
+            paint_bold(&summary.total_lines.to_string(), CYAN)
+        );
+
+        println!();
+
         for file in &summary.files {
-            let tag = match file.status.as_str() {
-                "warning" => "WARN",
-                "failed" => "FAIL",
-                _ => "SAFE",
+            let (symbol, status, color) = match file.status.as_str() {
+                "warning" => ("⚠", "WARN", YELLOW),
+                "failed" => ("✖", "FAIL", RED),
+                _ => ("✔", "SAFE", GREEN),
             };
-            println!("  [{tag}] {:>5} lines  {}", file.line_count, file.path);
+
+            println!(
+                "  {} {} {:>5} lines  {}",
+                paint_bold(symbol, color),
+                paint_bold(status, color),
+                file.line_count,
+                paint(&file.path, WHITE)
+            );
         }
+
         if let Some(report_path) = written_report {
-            println!("Report saved: {}", report_path.display());
+            println!();
+            println!(
+                "  {} {}",
+                paint_bold("↳ REPORT", CYAN),
+                paint(&report_path.display().to_string(), LIGHT_VIOLET)
+            );
         }
+
+        println!();
     }
 
     Ok(())
@@ -711,22 +916,77 @@ fn run_history(args: &[String]) -> Result<(), (String, bool)> {
     } else if entries.is_empty() {
         println!("No history entries found ({}).", resolved_dir.display());
     } else {
-        println!("History ({} entries):", entries.len());
+        println!();
+
+        println!(
+            "  {} {}",
+            paint_bold("OPTIMIZATION HISTORY", VIOLET),
+            paint(&format!("({} entries)", entries.len()), DIM)
+        );
+
+        println!(
+            "  {}",
+            paint("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", VIOLET)
+        );
+
+        println!();
+
         for item in &entries {
             println!(
-                "  [{} {}] {:<8} {:<24} {} -> {} bytes ({:.1}%)",
-                item.waktu.tanggal,
-                item.waktu.waktu,
-                item.operation,
-                item.before.nama_file,
+                "  {} {}",
+                paint(&format!("{} {}", item.waktu.tanggal, item.waktu.waktu), DIM),
+                paint_bold(&item.operation, CYAN)
+            );
+
+            println!("    {}", paint(&item.before.nama_file, WHITE));
+
+            println!(
+                "    {} {} → {} bytes  {}",
+                paint("SIZE", DIM),
                 item.before.ukuran_file,
                 item.after.ukuran,
-                item.saved_percentage
+                paint_bold(&format!("(-{:.1}%)", item.saved_percentage), GREEN)
             );
+
+            println!();
         }
     }
 
     Ok(())
+}
+
+fn violet_gradient_color(position: f32) -> (u8, u8, u8) {
+    const DARK: (u8, u8, u8) = (124, 58, 237); // Violet 600
+    const LIGHT: (u8, u8, u8) = (167, 139, 250); // Violet 400
+
+    let t = if position <= 0.5 {
+        position * 2.0
+    } else {
+        (1.0 - position) * 2.0
+    };
+
+    let interpolate =
+        |start: u8, end: u8| (start as f32 + (end as f32 - start as f32) * t).round() as u8;
+
+    (
+        interpolate(DARK.0, LIGHT.0),
+        interpolate(DARK.1, LIGHT.1),
+        interpolate(DARK.2, LIGHT.2),
+    )
+}
+
+fn print_gradient_line(text: &str) {
+    let chars: Vec<char> = text.chars().collect();
+    let total = chars.len().saturating_sub(1).max(1);
+
+    for (index, character) in chars.iter().enumerate() {
+        let position = index as f32 / total as f32;
+        let (r, g, b) = violet_gradient_color(position);
+
+        print!("\x1b[38;2;{r};{g};{b}m{character}");
+    }
+
+    println!("\x1b[0m");
 }
 
 fn print_mascot_banner(command: &str) {
@@ -734,32 +994,62 @@ fn print_mascot_banner(command: &str) {
         return;
     }
 
-    let use_color = std::io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none();
+    let use_color = supports_color();
+
+    const LOGO: [&str; 7] = [
+        "██╗██╗  ██╗ █████╗ ███████╗██╗   ██╗ ██████╗██╗  ██╗██╗",
+        "██║██║ ██╔╝██╔══██╗╚══███╔╝██║   ██║██╔════╝██║  ██║██║",
+        "██║█████╔╝ ███████║  ███╔╝ ██║   ██║██║     ███████║██║",
+        "██║██╔═██╗ ██╔══██║ ███╔╝  ██║   ██║██║     ██╔══██║██║",
+        "██║██║  ██╗██║  ██║███████╗╚██████╔╝╚██████╗██║  ██║██║",
+        "╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝ ╚═════╝  ╚═════╝╚═╝  ╚═╝╚═╝",
+        "",
+    ];
 
     if use_color {
-        let bolt = "\x1b[38;2;168;85;247m";
-        let white = "\x1b[1;38;2;248;250;252m";
-        let visor = "\x1b[48;2;22;14;34;38;2;168;85;247m";
-        let title = "\x1b[1;38;2;139;92;246m";
-        let dim = "\x1b[2m";
-        let reset = "\x1b[0m";
+        println!();
+
+        for line in LOGO.iter().take(6) {
+            print_gradient_line(line);
+        }
+
+        println!();
 
         println!(
-            "        {bolt}_/{reset}              {bolt}⚡{reset} {title}IKAZUCHI{reset} {dim}v{VERSION}{reset}"
+            "  \x1b[1;38;2;167;139;250m IKAZUCHI\x1b[0m \
+             \x1b[2;37mv{VERSION}\x1b[0m"
         );
+
         println!(
-            "    {white}/\\__/{white}\\  {bolt}//{reset}         {dim}Command :: {command}{reset}"
+            "  \x1b[38;2;167;139;250m◆\x1b[0m \
+             \x1b[37mCommand\x1b[0m  \x1b[2m::\x1b[0m \
+             \x1b[1;38;2;196;181;253m{command}\x1b[0m"
         );
+
         println!(
-            "   {white}({reset}{visor} > ─ {reset}{white}){reset}             {dim}Engine  :: Rust Core{reset}"
+            "  \x1b[38;2;167;139;250m◆\x1b[0m \
+             \x1b[37mEngine\x1b[0m   \x1b[2m::\x1b[0m \
+             \x1b[1;38;2;196;181;253mRust Core\x1b[0m"
         );
-        println!("   {white}/( {bolt}⚡{reset}{white} )\\{bolt}~{reset}");
+
+        println!(
+            "  \x1b[2;38;2;167;139;250m\
+             Simplify Code. Preserve Behavior.\x1b[0m"
+        );
+
         println!();
     } else {
-        println!("        _/              ⚡ IKAZUCHI v{VERSION}");
-        println!("    /\\__/\\  //          Command :: {command}");
-        println!("   ( > ─ )              Engine  :: Rust Core");
-        println!("   /( ⚡ )\\~");
+        println!();
+
+        for line in LOGO.iter().take(6) {
+            println!("{line}");
+        }
+
+        println!();
+        println!("  ◆ IKAZUCHI v{VERSION}");
+        println!("  ◆ Command  :: {command}");
+        println!("  ◆ Engine   :: Rust Core");
+        println!("  Simplify Code. Preserve Behavior.");
         println!();
     }
 }
