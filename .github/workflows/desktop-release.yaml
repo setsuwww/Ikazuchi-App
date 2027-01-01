@@ -221,6 +221,7 @@ jobs:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           releaseDraft: true
           uploadUpdaterJson: false
+          uploadUpdaterSignatures: true
           args: ${{ matrix.args }}
 
   publish-release:
