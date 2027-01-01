@@ -12,9 +12,7 @@ use ikazuchi_core::{
     batch_simplifier::simplify_files_with_progress,
     component_scanner::scan_component_lines_with_scope,
     folder_scanner::scan_folder_with_scope,
-    history::{
-        HistoryState, clear_all_history_at, load_history_at, record_batch_from_paths_at,
-    },
+    history::{HistoryState, clear_all_history_at, load_history_at, record_batch_from_paths_at},
 };
 use serde::Serialize;
 
@@ -286,15 +284,22 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
 
     let raw_target = target.ok_or_else(|| {
         (
-            format!("Missing <target> folder or file for `{}`.", command.as_str()),
+            format!(
+                "Missing <target> folder or file for `{}`.",
+                command.as_str()
+            ),
             json_mode,
         )
     })?;
 
     let (target_path, scope) = parse_target_spec(&raw_target).map_err(|e| (e, json_mode))?;
 
-    let canonical_target = fs::canonicalize(&target_path)
-        .map_err(|err| (format!("Cannot access target `{target_path}`: {err}"), json_mode))?;
+    let canonical_target = fs::canonicalize(&target_path).map_err(|err| {
+        (
+            format!("Cannot access target `{target_path}`: {err}"),
+            json_mode,
+        )
+    })?;
 
     let is_dir = canonical_target.is_dir();
     if scope == TargetScope::All && !is_dir {
@@ -315,9 +320,7 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
     let resolved_output_dir = if mode == "overwrite_source" {
         None
     } else {
-        Some(output_dir.unwrap_or_else(|| {
-            format!("dist-ikazuchi/{}", command.as_str())
-        }))
+        Some(output_dir.unwrap_or_else(|| format!("dist-ikazuchi/{}", command.as_str())))
     };
 
     let canonical_out = resolve_optional_canonical(resolved_output_dir.as_deref());
@@ -373,33 +376,37 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
                 .map_err(|err| (format!("Failed to serialize output: {err}"), json_mode))?;
             println!("{json}");
         } else {
-            println!("No supported files found in `{}`.", canonical_target.display());
+            println!(
+                "No supported files found in `{}`.",
+                canonical_target.display()
+            );
         }
         return Ok(());
     }
 
     let cancellation = AtomicBool::new(false);
-    let mut on_progress = |completed: usize, total: usize, item: &ikazuchi_core::batch_processor::BatchFileResult| {
-        if !json_mode {
-            let file_name = Path::new(&item.source_path)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(&item.source_path);
-            match item.status.as_str() {
-                "success" => {
-                    let saved = item.saved_percentage.unwrap_or(0.0);
-                    println!("[{completed}/{total}] OK   {file_name} (-{saved:.1}%)");
-                }
-                "failed" => {
-                    let err = item.error.as_deref().unwrap_or("Unknown error");
-                    eprintln!("[{completed}/{total}] FAIL {file_name}: {err}");
-                }
-                _ => {
-                    println!("[{completed}/{total}] SKIP {file_name}");
+    let mut on_progress =
+        |completed: usize, total: usize, item: &ikazuchi_core::batch_processor::BatchFileResult| {
+            if !json_mode {
+                let file_name = Path::new(&item.source_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(&item.source_path);
+                match item.status.as_str() {
+                    "success" => {
+                        let saved = item.saved_percentage.unwrap_or(0.0);
+                        println!("[{completed}/{total}] OK   {file_name} (-{saved:.1}%)");
+                    }
+                    "failed" => {
+                        let err = item.error.as_deref().unwrap_or("Unknown error");
+                        eprintln!("[{completed}/{total}] FAIL {file_name}: {err}");
+                    }
+                    _ => {
+                        println!("[{completed}/{total}] SKIP {file_name}");
+                    }
                 }
             }
-        }
-    };
+        };
 
     let batch_config = BatchConfig {
         paths: &source_paths,
@@ -433,12 +440,8 @@ fn run_batch(command: BatchCommand, args: &[String]) -> Result<(), (String, bool
     if !successful_pairs.is_empty() {
         let history_dir = data_dir.unwrap_or_else(default_history_dir);
         let state = HistoryState::default();
-        let _ = record_batch_from_paths_at(
-            &history_dir,
-            &state,
-            command.as_str(),
-            &successful_pairs,
-        );
+        let _ =
+            record_batch_from_paths_at(&history_dir, &state, command.as_str(), &successful_pairs);
     }
 
     let total_saved_bytes: i64 = batch_res
@@ -560,8 +563,12 @@ fn run_components(args: &[String]) -> Result<(), (String, bool)> {
     })?;
 
     let (target_path, scope) = parse_target_spec(&raw_target).map_err(|e| (e, json_mode))?;
-    let canonical_target = fs::canonicalize(&target_path)
-        .map_err(|err| (format!("Cannot access target `{target_path}`: {err}"), json_mode))?;
+    let canonical_target = fs::canonicalize(&target_path).map_err(|err| {
+        (
+            format!("Cannot access target `{target_path}`: {err}"),
+            json_mode,
+        )
+    })?;
 
     if scope == TargetScope::All && !canonical_target.is_dir() {
         return Err((
@@ -571,8 +578,9 @@ fn run_components(args: &[String]) -> Result<(), (String, bool)> {
     }
 
     let recursive = scope != TargetScope::FileOnly;
-    let mut summary = scan_component_lines_with_scope(&target_path, threshold, max_size_mb, recursive)
-        .map_err(|err| (err.message, json_mode))?;
+    let mut summary =
+        scan_component_lines_with_scope(&target_path, threshold, max_size_mb, recursive)
+            .map_err(|err| (err.message, json_mode))?;
 
     if !extra_ignores.is_empty() {
         let root = Path::new(&summary.target).to_path_buf();
@@ -582,13 +590,25 @@ fn run_components(args: &[String]) -> Result<(), (String, bool)> {
         });
         summary.total_files = summary.files.len();
         summary.safe = summary.files.iter().filter(|f| f.status == "safe").count();
-        summary.warnings = summary.files.iter().filter(|f| f.status == "warning").count();
-        summary.failed = summary.files.iter().filter(|f| f.status == "failed").count();
+        summary.warnings = summary
+            .files
+            .iter()
+            .filter(|f| f.status == "warning")
+            .count();
+        summary.failed = summary
+            .files
+            .iter()
+            .filter(|f| f.status == "failed")
+            .count();
         summary.total_lines = summary.files.iter().map(|f| f.line_count).sum();
     }
 
-    let json_pretty = serde_json::to_string_pretty(&summary)
-        .map_err(|err| (format!("Failed to serialize component report: {err}"), json_mode))?;
+    let json_pretty = serde_json::to_string_pretty(&summary).map_err(|err| {
+        (
+            format!("Failed to serialize component report: {err}"),
+            json_mode,
+        )
+    })?;
 
     let written_report = match output_path.as_deref() {
         Some(path) => Some(write_component_report(path, &json_pretty).map_err(|e| (e, json_mode))?),
@@ -724,9 +744,15 @@ fn print_mascot_banner(command: &str) {
         let dim = "\x1b[2m";
         let reset = "\x1b[0m";
 
-        println!("        {bolt}_/{reset}              {bolt}⚡{reset} {title}IKAZUCHI{reset} {dim}v{VERSION}{reset}");
-        println!("    {white}/\\__/{white}\\  {bolt}//{reset}         {dim}Command :: {command}{reset}");
-        println!("   {white}({reset}{visor} > ─ {reset}{white}){reset}             {dim}Engine  :: Rust Core{reset}");
+        println!(
+            "        {bolt}_/{reset}              {bolt}⚡{reset} {title}IKAZUCHI{reset} {dim}v{VERSION}{reset}"
+        );
+        println!(
+            "    {white}/\\__/{white}\\  {bolt}//{reset}         {dim}Command :: {command}{reset}"
+        );
+        println!(
+            "   {white}({reset}{visor} > ─ {reset}{white}){reset}             {dim}Engine  :: Rust Core{reset}"
+        );
         println!("   {white}/( {bolt}⚡{reset}{white} )\\{bolt}~{reset}");
         println!();
     } else {

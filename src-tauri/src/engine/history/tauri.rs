@@ -2,10 +2,9 @@ use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager};
 
-pub use ikazuchi_core::history::{AddHistoryPayload, HistoryEntry, HistoryState};
 use ikazuchi_core::history::{
-    append_history_at, clear_all_history_at, load_history_at, record_batch_from_paths_at,
-    remove_history_by_id_at,
+    AddHistoryPayload, HistoryEntry, HistoryState, append_history_at, clear_all_history_at,
+    load_history_at, record_batch_from_paths_at, remove_history_by_id_at,
 };
 
 fn resolve_app_history_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -21,6 +20,7 @@ pub fn record_batch_from_paths(
 ) -> Result<(), String> {
     let dir = resolve_app_history_dir(app)?;
     let state = app.state::<HistoryState>();
+
     record_batch_from_paths_at(&dir, &state, operation, pairs)
 }
 

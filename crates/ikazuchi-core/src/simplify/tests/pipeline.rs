@@ -154,17 +154,16 @@ fn populates_findings_diff_and_honest_validation_summary() {
     assert!(!result.diff.is_empty());
     assert!(result.diff.iter().any(|line| line.kind == "removed"));
     assert!(result.diff.iter().any(|line| line.kind == "added"));
-    assert!(result
-        .validation
-        .checks
-        .iter()
-        .any(|c| c.category == "tests" && c.status == result::ValidationCheckStatus::NotRun));
-    assert!(result
-        .validation
-        .checks
-        .iter()
-        .any(|c| c.category == "behavioral"
-            && c.status == result::ValidationCheckStatus::Unverified));
+    assert!(
+        result
+            .validation
+            .checks
+            .iter()
+            .any(|c| c.category == "tests" && c.status == result::ValidationCheckStatus::NotRun)
+    );
+    assert!(result.validation.checks.iter().any(
+        |c| c.category == "behavioral" && c.status == result::ValidationCheckStatus::Unverified
+    ));
 }
 
 #[test]
@@ -173,13 +172,17 @@ fn flags_deep_nesting_and_opaque_boolean_comparison_for_review() {
 
     let result = simplify(source, "js").unwrap();
 
-    assert!(result
-        .findings
-        .iter()
-        .any(|f| f.rule == "opaque-boolean-comparison" && !f.applied));
-    assert!(result
-        .findings
-        .iter()
-        .any(|f| f.rule == "deep-nesting" && !f.applied));
+    assert!(
+        result
+            .findings
+            .iter()
+            .any(|f| f.rule == "opaque-boolean-comparison" && !f.applied)
+    );
+    assert!(
+        result
+            .findings
+            .iter()
+            .any(|f| f.rule == "deep-nesting" && !f.applied)
+    );
     assert_eq!(result.simplified_code, source);
 }

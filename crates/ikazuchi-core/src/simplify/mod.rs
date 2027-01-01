@@ -189,8 +189,11 @@ pub fn simplify(content: &str, extension: &str) -> Result<SimplifyResult, AppErr
     let validation_summary = validation::build_validation_summary(true, true, true);
 
     Ok(
-        SimplifyResult::new(content.to_string(), generated.code, transformations)
-            .with_analysis(findings, diff, validation_summary),
+        SimplifyResult::new(content.to_string(), generated.code, transformations).with_analysis(
+            findings,
+            diff,
+            validation_summary,
+        ),
     )
 }
 

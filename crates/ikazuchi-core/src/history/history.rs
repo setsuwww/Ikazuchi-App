@@ -37,11 +37,7 @@ fn read_entries_unlocked(path: &Path) -> Result<Vec<HistoryEntry>, String> {
     }
 
     let file = File::open(path).map_err(|e| format!("Gagal membaca file history: {e}"))?;
-    if file
-        .metadata()
-        .map(|meta| meta.len() == 0)
-        .unwrap_or(false)
-    {
+    if file.metadata().map(|meta| meta.len() == 0).unwrap_or(false) {
         return Ok(Vec::new());
     }
 

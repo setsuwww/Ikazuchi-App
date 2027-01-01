@@ -7,8 +7,7 @@ use serde::Serialize;
 
 use crate::{error::AppError, file_reader::read_text_file};
 
-pub const COMPONENT_SCAN_EXTENSIONS: &[&str] =
-    &["html", "htm", "css", "js", "mjs", "cjs", "ts"];
+pub const COMPONENT_SCAN_EXTENSIONS: &[&str] = &["html", "htm", "css", "js", "mjs", "cjs", "ts"];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,8 +44,7 @@ fn count_lines(content: &str) -> usize {
         return 0;
     }
 
-    content.lines().count()
-        + usize::from(content.ends_with('\n') || content.ends_with('\r'))
+    content.lines().count() + usize::from(content.ends_with('\n') || content.ends_with('\r'))
 }
 
 fn collect_component_files(
@@ -237,8 +235,7 @@ mod tests {
         fs::write(nested.join("deep.js"), "const b = 2;\n").unwrap();
 
         let summary =
-            scan_component_lines_with_scope(temp.path().to_str().unwrap(), 500, 50, false)
-                .unwrap();
+            scan_component_lines_with_scope(temp.path().to_str().unwrap(), 500, 50, false).unwrap();
 
         assert_eq!(summary.total_files, 1);
         assert_eq!(summary.files[0].name, "top.js");

@@ -553,7 +553,13 @@ impl<'a> VisitMut<'a> for SimplifyVisitor<'_> {
 
 fn classify_rule(
     description: &str,
-) -> (&'static str, &'static str, &'static str, &'static str, SafetyLevel) {
+) -> (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    SafetyLevel,
+) {
     match description {
         "Merged nested if statements using logical AND" => (
             "merge-nested-if",

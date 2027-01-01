@@ -129,7 +129,11 @@ pub fn build_validation_summary(
 
     ValidationSummary {
         syntax_valid: if has_edits { output_syntax_valid } else { true },
-        semantic_valid: if has_edits { output_semantic_valid } else { true },
+        semantic_valid: if has_edits {
+            output_semantic_valid
+        } else {
+            true
+        },
         checks,
         unverified_assumptions,
     }
